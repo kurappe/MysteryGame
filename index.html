@@ -80,6 +80,18 @@
                 次へ
             </button>
 
+            <button class="question-list-toggle sub-button" type="button">
+                問題一覧を開く
+            </button>
+            <div class="question-list-panel hidden">
+                <div class="question-list-heading">
+                    <h3>問題一覧</h3>
+                    <button class="question-list-close" type="button">閉じる ×</button>
+                </div>
+                <div class="question-list-items"></div>
+                <p class="question-list-note">灰色の問題は、まだ到達していないため選択できません。</p>
+            </div>
+
         </div>
     </section>
 
@@ -126,6 +138,23 @@
                 <button id="puzzle-next-button" class="main-button" hidden>
                     次へ
                 </button>
+
+                <div class="puzzle-navigation">
+                    <button id="previous-question-button" class="sub-button" type="button">前の問題へ</button>
+                    <button id="next-question-button" class="sub-button" type="button">次の到達済み問題へ</button>
+                </div>
+
+                <button class="question-list-toggle sub-button" type="button">
+                    問題一覧を開く
+                </button>
+                <div class="question-list-panel hidden">
+                    <div class="question-list-heading">
+                        <h3>問題一覧</h3>
+                        <button class="question-list-close" type="button">閉じる ×</button>
+                    </div>
+                    <div class="question-list-items"></div>
+                    <p class="question-list-note">灰色の問題は、まだ到達していないため選択できません。</p>
+                </div>
 
             </div>
         </div>
@@ -288,6 +317,19 @@
                 <option value="下書き">下書き</option>
                 <option value="公開中">公開中</option>
             </select>
+
+            <label class="editor-checkbox-label">
+                <input type="checkbox" id="editor-question-navigation" checked>
+                問題一覧・問題間移動を有効にする
+            </label>
+            <p class="editor-help">
+                OFFにすると、プレイヤーは問題一覧から移動できなくなります。
+            </p>
+            <p class="editor-help">
+                最終問題などで過去の答えを表示したい場合は、
+                問題文やヒントに {{答え1}} のように入力します。
+                数字は問題の順番です。
+            </p>
         </div>
 
         <hr>

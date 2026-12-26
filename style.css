@@ -367,3 +367,238 @@ body {
         min-height: 150px;
     }
 }
+
+
+/* =====================================
+   問題一覧・問題間移動
+===================================== */
+
+.question-list-toggle {
+    margin-top: 18px;
+}
+
+.question-list-panel {
+    margin-top: 14px;
+    padding: 18px;
+    border: 1px solid #6b5684;
+    border-radius: 12px;
+    background: rgba(16, 13, 25, 0.96);
+}
+
+.question-list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.question-list-heading h3 {
+    font-size: 18px;
+}
+
+.question-list-close {
+    border: 0;
+    border-radius: 7px;
+    padding: 8px 12px;
+    color: #fff;
+    background: #40334f;
+    cursor: pointer;
+}
+
+.question-list-items {
+    display: grid;
+    gap: 9px;
+}
+
+.question-list-item {
+    width: 100%;
+    padding: 13px 14px;
+    border: 1px solid #705b89;
+    border-radius: 8px;
+    color: #f5f0ff;
+    background: #30243f;
+    text-align: left;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.question-list-item:not(:disabled):hover {
+    background: #49365f;
+    border-color: #c9a9ff;
+}
+
+.question-list-item.current {
+    border: 2px solid #c9a9ff;
+    background: #49365f;
+}
+
+.question-list-item.locked,
+.question-list-item:disabled {
+    color: #817b89;
+    background: #25232a;
+    border-color: #44414a;
+    cursor: not-allowed;
+    opacity: 0.72;
+}
+
+.question-list-note,
+.editor-help {
+    margin-top: 12px;
+    color: #a99bb9;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.puzzle-navigation {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.puzzle-navigation .sub-button {
+    margin-top: 14px;
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* =====================================
+   作品編集画面
+===================================== */
+
+.editor-section {
+    margin: 24px 0;
+}
+
+.editor-section h3 {
+    margin-bottom: 15px;
+}
+
+.editor-section label,
+.editor-step label {
+    display: block;
+    margin: 16px 0 7px;
+    color: #d6c3f0;
+    font-size: 14px;
+}
+
+#editor-title,
+#editor-description,
+#editor-status,
+.editor-step input,
+.editor-step textarea,
+.editor-step select,
+#admin-email,
+#admin-password {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #806b99;
+    border-radius: 8px;
+    color: #fff;
+    background: #171322;
+    font: inherit;
+}
+
+#editor-description,
+.editor-step textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+#editor-status,
+.editor-step select {
+    margin-top: 5px;
+}
+
+.editor-checkbox-label {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    margin-top: 20px !important;
+}
+
+.editor-checkbox-label input {
+    width: 18px;
+    height: 18px;
+}
+
+.editor-step {
+    margin-top: 20px;
+    padding: 18px;
+    border: 1px solid #594574;
+    border-radius: 12px;
+    background: rgba(15, 12, 23, 0.55);
+}
+
+.editor-step h3 {
+    margin-bottom: 12px;
+    color: #d6c3f0;
+}
+
+.editor-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.editor-controls .sub-button {
+    margin-top: 0;
+}
+
+.editor-controls .sub-button:last-child {
+    grid-column: 1 / -1;
+}
+
+.admin-story-list {
+    margin-top: 20px;
+}
+
+.admin-story-list .story-card {
+    margin-top: 12px;
+}
+
+#editor-screen hr {
+    margin: 24px 0;
+    border: 0;
+    border-top: 1px solid #594574;
+}
+
+@media (max-width: 600px) {
+    .question-list-panel {
+        padding: 13px;
+    }
+
+    .puzzle-navigation {
+        grid-template-columns: 1fr;
+    }
+
+    .editor-controls {
+        grid-template-columns: 1fr;
+    }
+
+    .editor-controls .sub-button:last-child {
+        grid-column: auto;
+    }
+}
+
+/* ハッピーテーマで編集・問題一覧の文字を読みやすく */
+body.theme-happy .question-list-panel,
+body.theme-happy .editor-step {
+    color: #493a43;
+    background: rgba(255, 250, 235, 0.98);
+}
+
+body.theme-happy .question-list-item {
+    color: #493a43;
+    background: #fff8e9;
+}
+
+body.theme-happy .question-list-item.locked {
+    color: #8d8790;
+    background: #e8e3dc;
+}
