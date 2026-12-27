@@ -1,8 +1,10 @@
 import { auth, db } from "./firebase.js";
 
 import {
+    createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
     signOut,
+    deleteUser,
     onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
@@ -11,6 +13,8 @@ import {
     addDoc,
     getDocs,
     doc,
+    getDoc,
+    setDoc,
     updateDoc,
     deleteDoc,
     query,
@@ -22,6 +26,9 @@ import {
 // =====================================
 const ADMIN_UID = "0hQ2UciM51gfR2b43B9hr0vIhKH2";
 const SAVE_KEY = "mysteryGameSaves";
+const ACHIEVEMENT_KEY = "mysteryGameAchievements";
+let currentUsername = "";
+let cloudSaveTimer = null;
 
 let currentAdmin = null;
 let currentStory = null;
@@ -159,7 +166,7 @@ function getStoryId(story) {
 function getAllSaves() {
     try {
         const value = JSON.parse(
-            localStorage.getItem(SAVE_KEY) || "{}"
+            localStorage.getItem(getSaveStorageKey()) || "{}"
         );
 
         return value &&
@@ -191,9 +198,10 @@ function saveProgress() {
 
     try {
         localStorage.setItem(
-            SAVE_KEY,
+            getSaveStorageKey(),
             JSON.stringify(saves)
         );
+        queueCloudSave();
 
     } catch (error) {
         console.error("セーブエラー:", error);
@@ -259,10 +267,11 @@ function deleteSave(story) {
     delete saves[getStoryId(story)];
 
     localStorage.setItem(
-        SAVE_KEY,
+        getSaveStorageKey(),
         JSON.stringify(saves)
     );
 }
+
 // =====================================
 // 新規登録画面への移動
 // =====================================
@@ -289,12 +298,14 @@ if (registerBackButton) {
 // =====================================
 // Firebase認証
 // =====================================
-$("#admin-login-open").addEventListener("click", () => {
+function openAdminLogin() {
     $("#admin-email").value = "";
     $("#admin-password").value = "";
     $("#admin-login-error").textContent = "";
     showScreen(adminLoginScreen);
-});
+}
+$("#admin-login-open").addEventListener("click", openAdminLogin);
+$("#admin-login-open-user").addEventListener("click", openAdminLogin);
 
 $("#admin-login-back").addEventListener("click", () => showScreen(menuScreen));
 
@@ -346,17 +357,24 @@ $("#admin-password").addEventListener("keydown", event => {
 onAuthStateChanged(auth, async user => {
     if (user?.uid === ADMIN_UID) {
         currentAdmin = user;
-    } else {
-        currentAdmin = null;
-
-        if (user) {
-            try {
-                await signOut(auth);
-            } catch (error) {
-                console.error(error);
-            }
-        }
+        currentUser = null;
+        currentUsername = "";
+        updateAccountMenu();
+        return;
     }
+
+    currentAdmin = null;
+    currentUser = user || null;
+
+    if (currentUser) {
+        currentUsername = "";
+        await loadAccountData();
+    } else {
+        currentUsername = "";
+    }
+
+    updateAccountMenu();
+    displayStories();
 });
 
 $("#admin-logout-button").addEventListener("click", async () => {
@@ -672,6 +690,7 @@ function addEditorStep(type, existingData = null) {
     card.appendChild(controls);
     container.appendChild(card);
 }
+
 // =====================================
 // ストーリー・謎解きデータの収集
 // =====================================
@@ -931,6 +950,7 @@ function selectStory(story) {
         startStory(story);
     }
 }
+
 // =====================================
 // ゲーム開始・再開
 // =====================================
@@ -1173,245 +1193,498 @@ $("#puzzle-next-button").addEventListener("click", () => {
 
     showCurrentStep();
 });
+
 // =====================================
-// ゲーム開始・再開
+// アカウント別保存・ユーザー登録/ログイン
 // =====================================
-function resetGameState() {
-    stepIndex = 0;
-    contentIndex = 0;
-    hintCount = 0;
-    furthestStepIndex = 0;
-    puzzleAnswers = {};
-    solvedPuzzles = {};
-    hintSteps = {};
+function getSaveStorageKey() {
+    return currentUser
+        ? `${SAVE_KEY}_${currentUser.uid}`
+        : `${SAVE_KEY}_guest`;
 }
 
-function startStory(story) {
-    deleteSave(story);
-
-    currentStory = story;
-    resetGameState();
-
-    changeTheme("normal");
-    showCurrentStep();
+function getAchievementStorageKey() {
+    return currentUser
+        ? `${ACHIEVEMENT_KEY}_${currentUser.uid}`
+        : `${ACHIEVEMENT_KEY}_guest`;
 }
 
-function continueStory(story) {
-    const data = loadProgress(story);
-
-    if (!data) return startStory(story);
-
-    currentStory = story;
-    stepIndex = data.stepIndex;
-    contentIndex = data.contentIndex;
-    hintCount = data.hintCount;
-    furthestStepIndex = data.furthestStepIndex;
-    puzzleAnswers = data.puzzleAnswers;
-    solvedPuzzles = data.solvedPuzzles;
-    hintSteps = data.hintSteps;
-
-    showCurrentStep();
-}
-
-function showCurrentStep() {
-    if (!currentStory) return;
-
-    if (stepIndex >= currentStory.steps.length) {
-        showClearScreen();
-        return;
+function getAchievements() {
+    try {
+        const value = JSON.parse(localStorage.getItem(getAchievementStorageKey()) || "{}");
+        return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    } catch (error) {
+        console.error("実績読み込みエラー:", error);
+        return {};
     }
-
-    furthestStepIndex = Math.max(furthestStepIndex, stepIndex);
-
-    const step = currentStory.steps[stepIndex];
-
-    if (step.type === "scene") {
-        displayScene(step.scene);
-        showScreen(storyScreen);
-        pausedScreen = storyScreen;
-
-    } else if (step.type === "puzzle") {
-        showPuzzle(step.puzzle);
-    }
-
-    updateQuestionLists();
-    saveProgress();
 }
 
-// =====================================
-// ストーリー表示
-// =====================================
-function displayScene(scene) {
-    changeTheme(scene.theme, scene.backgroundImage);
-    displayStoryContent(scene);
+function storeAchievements(value) {
+    localStorage.setItem(getAchievementStorageKey(), JSON.stringify(value));
+    queueCloudSave();
 }
 
-function displayStoryContent(scene) {
-    const content = scene.contents?.[contentIndex] || { text: "" };
+function updateAccountMenu() {
+    const guestButtons = $("#guest-menu-buttons");
+    const userButtons = $("#user-menu-buttons");
+    const status = $("#account-status");
 
-    $("#scene-title").textContent = scene.title || "ストーリー";
-
-    const total = currentStory.steps
-        .filter(step => step.type === "scene")
-        .reduce(
-            (sum, step) => sum + (step.scene.contents?.length || 0),
-            0
-        );
-
-    let before = 0;
-
-    currentStory.steps.slice(0, stepIndex).forEach(step => {
-        if (step.type === "scene") {
-            before += step.scene.contents?.length || 0;
-        }
-    });
-
-    $("#story-progress").textContent =
-        `${before + contentIndex + 1} / ${total}`;
-
-    $("#story-speaker").textContent =
-        scene.mode === "dialogue" ? (content.speaker || "") : "";
-
-    $("#story-text").textContent = content.text || "";
-
-    $("#story-next-button").textContent =
-        contentIndex < (scene.contents?.length || 1) - 1
-            ? "次へ"
-            : "次の場面へ";
-}
-
-$("#story-next-button").addEventListener("click", () => {
-    if (!currentStory) return;
-
-    const step = currentStory.steps[stepIndex];
-
-    if (!step || step.type !== "scene") return;
-
-    contentIndex++;
-
-    if (contentIndex < step.scene.contents.length) {
-        displayStoryContent(step.scene);
-        saveProgress();
-        return;
-    }
-
-    stepIndex++;
-    contentIndex = 0;
-
-    showCurrentStep();
-});
-
-// =====================================
-// 謎解き表示・複数解答
-// =====================================
-function showPuzzle(puzzle) {
-    $("#puzzle-title").textContent = puzzle.title || "謎解き";
-
-    $("#puzzle-description").textContent =
-        replaceAnswerReferences(puzzle.description);
-
-    const imageArea = $("#puzzle-image-area");
-    imageArea.innerHTML = "";
-
-    if (puzzle.image) {
-        const image = makeElement("img");
-
-        image.src = puzzle.image;
-        image.alt = "問題画像";
-
-        imageArea.appendChild(image);
-    }
-
-    const input = $("#puzzle-answer");
-
-    input.value = puzzleAnswers[stepIndex] || "";
-    input.disabled = false;
-
-    $("#puzzle-feedback").textContent =
-        solvedPuzzles[stepIndex]
-            ? "正解済みです。答えを変更して再判定できます。"
-            : "";
-
-    $("#puzzle-submit-button").hidden = false;
-
-    $("#puzzle-submit-button").textContent =
-        solvedPuzzles[stepIndex] ? "回答を更新" : "解答する";
-
-    $("#hint-content").textContent =
-        hintSteps[stepIndex]
-            ? "ヒント：" + replaceAnswerReferences(puzzle.hint)
-            : "";
-
-    $("#hint-button").disabled = false;
-
-    $("#puzzle-next-button").hidden = !solvedPuzzles[stepIndex];
-    $("#puzzle-next-button").textContent = "次へ";
-
-    showScreen(puzzleScreen);
-    pausedScreen = puzzleScreen;
-
-    updateQuestionLists();
-    updatePuzzleNavigation();
-}
-
-// =====================================
-// 解答判定
-// =====================================
-$("#puzzle-submit-button").addEventListener("click", () => {
-    if (!currentStory) return;
-
-    const step = currentStory.steps[stepIndex];
-
-    if (!step || step.type !== "puzzle") return;
-
-    const answer = $("#puzzle-answer").value.trim();
-    const feedback = $("#puzzle-feedback");
-
-    if (!answer) {
-        feedback.textContent = "答えを入力してください。";
-        return;
-    }
-
-    puzzleAnswers[stepIndex] = answer;
-
-    const normalized = normalizeAnswer(answer);
-
-    const accepted = getAcceptedAnswers(step.puzzle)
-        .map(normalizeAnswer);
-
-    if (accepted.includes(normalized)) {
-        solvedPuzzles[stepIndex] = true;
-
-        feedback.textContent = "正解！謎が解けた！";
-
-        $("#puzzle-next-button").hidden = false;
-        $("#puzzle-submit-button").textContent = "回答を更新";
-
+    if (currentUser) {
+        guestButtons.hidden = true;
+        userButtons.hidden = false;
+        status.textContent = `ログイン中：${currentUsername || "ユーザー"}`;
     } else {
-        solvedPuzzles[stepIndex] = false;
+        guestButtons.hidden = false;
+        userButtons.hidden = true;
+        status.textContent = "ゲストプレイ中";
+    }
+}
 
-        feedback.textContent =
-            "残念。不正解です。もう一度考えてみよう！";
+function normalizeUsername(value) {
+    return String(value || "").normalize("NFKC").trim().toLocaleLowerCase("ja");
+}
 
-        $("#puzzle-next-button").hidden = true;
+async function sha256Hex(value) {
+    const bytes = new TextEncoder().encode(value);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function usernameIdentity(username) {
+    const normalized = normalizeUsername(username);
+    const hash = await sha256Hex(normalized);
+    return {
+        hash,
+        email: `${hash}@mysterygame-ea0e6.firebaseapp.com`
+    };
+}
+
+function setBusy(button, busy, normalText) {
+    button.disabled = busy;
+    button.textContent = busy ? "処理中..." : normalText;
+}
+
+$("#user-login-open").addEventListener("click", () => {
+    $("#user-login-username").value = "";
+    $("#user-login-password").value = "";
+    $("#user-login-message").textContent = "";
+    showScreen($("#user-login-screen"));
+});
+
+$("#user-login-back").addEventListener("click", () => showScreen(menuScreen));
+
+$("#register-button").addEventListener("click", async () => {
+    const username = $("#register-username").value.trim();
+    const password = $("#register-password").value;
+    const confirmPassword = $("#register-password-confirm").value;
+    const message = $("#register-message");
+    const button = $("#register-button");
+    const normalized = normalizeUsername(username);
+
+    message.textContent = "";
+
+    if (!username || !password || !confirmPassword) {
+        message.textContent = "すべての項目を入力してください。";
+        return;
+    }
+    if (normalized.length > 20 || /\s/.test(normalized)) {
+        message.textContent = "ユーザーネームは空白なし・20文字以内にしてください。";
+        return;
+    }
+    if (password.length < 6) {
+        message.textContent = "パスワードは6文字以上にしてください。";
+        return;
+    }
+    if (password !== confirmPassword) {
+        message.textContent = "確認用パスワードが一致しません。";
+        return;
     }
 
+    setBusy(button, true, "アカウントを作成");
+    let createdUser = null;
+
+    try {
+        const identity = await usernameIdentity(username);
+        const usernameRef = doc(db, "usernames", identity.hash);
+        const existing = await getDoc(usernameRef);
+        if (existing.exists()) {
+            message.textContent = "そのユーザーネームはすでに使われています。";
+            return;
+        }
+
+        const credential = await createUserWithEmailAndPassword(auth, identity.email, password);
+        createdUser = credential.user;
+
+        await setDoc(usernameRef, {
+            uid: createdUser.uid,
+            email: identity.email
+        });
+
+        await setDoc(doc(db, "playerProfiles", createdUser.uid), {
+            username,
+            createdAt: Date.now()
+        }, { merge: true });
+
+        currentUser = createdUser;
+        currentUsername = username;
+        await mergeGuestProgress();
+        await loadAccountData();
+        updateAccountMenu();
+        displayStories();
+        showScreen(menuScreen);
+        alert("アカウントを作成しました！");
+
+    } catch (error) {
+        console.error("登録エラー:", error);
+        if (createdUser) {
+            try { await deleteUser(createdUser); } catch (cleanupError) {
+                console.error("登録失敗後の整理エラー:", cleanupError);
+            }
+        }
+        if (error.code === "auth/email-already-in-use") {
+            message.textContent = "そのユーザーネームはすでに使われています。";
+        } else if (error.code === "auth/weak-password") {
+            message.textContent = "パスワードは6文字以上にしてください。";
+        } else {
+            message.textContent = "登録できませんでした。通信状態とFirebaseの設定を確認してください。";
+        }
+    } finally {
+        setBusy(button, false, "アカウントを作成");
+    }
+});
+
+$("#user-login-button").addEventListener("click", async () => {
+    const username = $("#user-login-username").value.trim();
+    const password = $("#user-login-password").value;
+    const message = $("#user-login-message");
+    const button = $("#user-login-button");
+
+    message.textContent = "";
+    if (!username || !password) {
+        message.textContent = "ユーザーネームとパスワードを入力してください。";
+        return;
+    }
+
+    setBusy(button, true, "ログイン");
+    try {
+        const identity = await usernameIdentity(username);
+        const usernameSnapshot = await getDoc(doc(db, "usernames", identity.hash));
+        if (!usernameSnapshot.exists()) {
+            message.textContent = "ユーザーネームまたはパスワードが違います。";
+            return;
+        }
+
+        const account = usernameSnapshot.data();
+        await signInWithEmailAndPassword(auth, account.email, password);
+        currentUsername = username;
+        $("#user-login-password").value = "";
+        await mergeGuestProgress();
+        await loadAccountData();
+        updateAccountMenu();
+        displayStories();
+        showScreen(menuScreen);
+
+    } catch (error) {
+        console.error("ログインエラー:", error);
+        message.textContent = "ユーザーネームまたはパスワードが違います。";
+    } finally {
+        setBusy(button, false, "ログイン");
+    }
+});
+
+$("#user-login-password").addEventListener("keydown", event => {
+    if (event.key === "Enter") $("#user-login-button").click();
+});
+
+$("#register-password-confirm").addEventListener("keydown", event => {
+    if (event.key === "Enter") $("#register-button").click();
+});
+
+async function mergeGuestProgress() {
+    if (!currentUser) return;
+    const guestSaves = (() => {
+        try { return JSON.parse(localStorage.getItem(`${SAVE_KEY}_guest`) || "{}"); }
+        catch { return {}; }
+    })();
+    const guestAchievements = (() => {
+        try { return JSON.parse(localStorage.getItem(`${ACHIEVEMENT_KEY}_guest`) || "{}"); }
+        catch { return {}; }
+    })();
+
+    const accountKey = getSaveStorageKey();
+    let accountSaves = {};
+    try { accountSaves = JSON.parse(localStorage.getItem(accountKey) || "{}"); } catch {}
+
+    const cloudSnapshot = await getDoc(doc(db, "playerData", currentUser.uid));
+    const cloud = cloudSnapshot.exists() ? cloudSnapshot.data() : {};
+    const mergedSaves = { ...guestSaves, ...(cloud.saves || {}), ...accountSaves };
+    const mergedAchievements = { ...guestAchievements, ...(cloud.achievements || {}), ...getAchievements() };
+
+    localStorage.setItem(accountKey, JSON.stringify(mergedSaves));
+    localStorage.setItem(getAchievementStorageKey(), JSON.stringify(mergedAchievements));
+    await setDoc(doc(db, "playerData", currentUser.uid), {
+        saves: mergedSaves,
+        achievements: mergedAchievements,
+        updatedAt: Date.now()
+    }, { merge: true });
+}
+
+async function loadAccountData() {
+    if (!currentUser) return;
+    try {
+        const [profileSnapshot, dataSnapshot] = await Promise.all([
+            getDoc(doc(db, "playerProfiles", currentUser.uid)),
+            getDoc(doc(db, "playerData", currentUser.uid))
+        ]);
+        if (profileSnapshot.exists()) {
+            currentUsername = profileSnapshot.data().username || currentUsername || "ユーザー";
+        }
+        if (dataSnapshot.exists()) {
+            const cloud = dataSnapshot.data();
+            let localSaves = {};
+            try { localSaves = JSON.parse(localStorage.getItem(getSaveStorageKey()) || "{}"); } catch {}
+            const mergedSaves = { ...(cloud.saves || {}), ...localSaves };
+            const mergedAchievements = { ...(cloud.achievements || {}), ...getAchievements() };
+            localStorage.setItem(getSaveStorageKey(), JSON.stringify(mergedSaves));
+            localStorage.setItem(getAchievementStorageKey(), JSON.stringify(mergedAchievements));
+        }
+    } catch (error) {
+        console.error("アカウントデータ読み込みエラー:", error);
+    }
+}
+
+function queueCloudSave() {
+    if (!currentUser) return;
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(async () => {
+        try {
+            await setDoc(doc(db, "playerData", currentUser.uid), {
+                saves: getAllSaves(),
+                achievements: getAchievements(),
+                updatedAt: Date.now()
+            }, { merge: true });
+        } catch (error) {
+            console.error("クラウド保存エラー:", error);
+        }
+    }, 500);
+}
+
+$("#user-logout-button").addEventListener("click", async () => {
+    if (!confirm("ログアウトしますか？")) return;
+    try {
+        await signOut(auth);
+        currentUser = null;
+        currentUsername = "";
+        updateAccountMenu();
+        displayStories();
+        showScreen(menuScreen);
+    } catch (error) {
+        console.error(error);
+        alert("ログアウトできませんでした。");
+    }
+});
+
+// =====================================
+// 実績
+// =====================================
+function recordAchievement(story) {
+    if (!story) return;
+    const achievements = getAchievements();
+    const id = getStoryId(story);
+    if (!achievements[id]) {
+        achievements[id] = {
+            storyId: id,
+            title: story.title || "タイトルなし",
+            clearedAt: Date.now(),
+            hintCount
+        };
+        storeAchievements(achievements);
+    }
+}
+
+function displayAchievements() {
+    const container = $("#achievements-list");
+    container.innerHTML = "";
+    const achievements = Object.values(getAchievements()).sort((a, b) => b.clearedAt - a.clearedAt);
+    if (!achievements.length) {
+        container.appendChild(makeElement("p", "", "まだクリアした作品はありません。"));
+        return;
+    }
+    achievements.forEach(item => {
+        const card = makeElement("div", "story-card");
+        card.appendChild(makeElement("h3", "", item.title || "タイトルなし"));
+        card.appendChild(makeElement("p", "", `クリア日：${new Date(item.clearedAt).toLocaleString("ja-JP")}`));
+        card.appendChild(makeElement("p", "", `ヒント使用回数：${item.hintCount ?? 0}回`));
+        container.appendChild(card);
+    });
+}
+
+$("#achievements-open").addEventListener("click", () => {
+    displayAchievements();
+    showScreen($("#achievements-screen"));
+});
+$("#achievements-back").addEventListener("click", () => showScreen(menuScreen));
+
+// =====================================
+// テーマ・クリア処理
+// =====================================
+function changeTheme(theme = "normal", backgroundImage = "") {
+    const allowed = ["normal", "horror", "happy", "mystery"];
+    const selected = allowed.includes(theme) ? theme : "normal";
+    document.body.classList.remove("theme-normal", "theme-horror", "theme-happy", "theme-mystery");
+    document.body.classList.add(`theme-${selected}`);
+    document.body.style.backgroundImage = backgroundImage
+        ? `linear-gradient(#0005, #0005), url("${String(backgroundImage).replace(/"/g, "%22")}")`
+        : "";
+    document.body.style.backgroundSize = backgroundImage ? "cover" : "";
+    document.body.style.backgroundPosition = backgroundImage ? "center" : "";
+}
+
+function showClearScreen() {
+    if (!currentStory) return;
+    recordAchievement(currentStory);
+    $("#clear-story-title").textContent = currentStory.title || "作品クリア";
+    $("#clear-hint-count").textContent = `${hintCount}回`;
+    deleteSave(currentStory);
+    showScreen(clearScreen);
+    currentStory = null;
+}
+
+$("#clear-menu-button").addEventListener("click", () => {
+    changeTheme("normal");
+    displayStories();
+    showScreen(menuScreen);
+});
+
+// =====================================
+// ヒント
+// =====================================
+$("#hint-button").addEventListener("click", () => {
+    if (!currentStory) return;
+    const step = currentStory.steps[stepIndex];
+    if (!step || step.type !== "puzzle") return;
+    if (!hintSteps[stepIndex]) {
+        hintSteps[stepIndex] = true;
+        hintCount++;
+    }
+    $("#hint-content").textContent = "ヒント：" + replaceAnswerReferences(step.puzzle.hint || "ヒントはありません。");
     saveProgress();
-    updateQuestionLists();
-    updatePuzzleNavigation();
 });
 
-$("#puzzle-answer").addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-        $("#puzzle-submit-button").click();
-    }
+// =====================================
+// 一時停止・再開
+// =====================================
+function pauseGame() {
+    if (!currentStory) return;
+    saveProgress();
+    pausedScreen = document.querySelector("#story-screen:not(.hidden), #puzzle-screen:not(.hidden)") || storyScreen;
+    showScreen($("#pause-screen"));
+}
+
+$("#pause-button").addEventListener("click", pauseGame);
+$("#puzzle-pause-button").addEventListener("click", pauseGame);
+$("#resume-button").addEventListener("click", () => {
+    if (currentStory) showCurrentStep();
+});
+$("#restart-button").addEventListener("click", () => {
+    if (!currentStory || !confirm("この作品を最初からやり直しますか？")) return;
+    startStory(currentStory);
+});
+$("#return-menu-button").addEventListener("click", () => {
+    saveProgress();
+    changeTheme("normal");
+    displayStories();
+    showScreen(menuScreen);
 });
 
-$("#puzzle-next-button").addEventListener("click", () => {
-    if (!currentStory || !solvedPuzzles[stepIndex]) return;
+// =====================================
+// 問題間移動・問題一覧
+// =====================================
+function canUseQuestionNavigation() {
+    return Boolean(currentStory && currentStory.enableQuestionNavigation !== false);
+}
 
-    stepIndex++;
+function getReachablePuzzleItems() {
+    return getPuzzleSteps().filter(item => item.index <= furthestStepIndex);
+}
+
+function updatePuzzleNavigation() {
+    const navigation = document.querySelector(".puzzle-navigation");
+    const listArea = document.querySelector(".question-list-area");
+    const enabled = canUseQuestionNavigation();
+    navigation.hidden = !enabled;
+    listArea.hidden = !enabled;
+    if (!enabled || !currentStory) return;
+
+    const reachable = getReachablePuzzleItems();
+    const previous = [...reachable].reverse().find(item => item.index < stepIndex);
+    const next = reachable.find(item => item.index > stepIndex);
+    $("#previous-question-button").disabled = !previous;
+    $("#next-question-button").disabled = !next;
+}
+
+function updateQuestionLists() {
+    const area = document.querySelector(".question-list-area");
+    const panel = document.querySelector(".question-list-panel");
+    const items = document.querySelector(".question-list-items");
+    if (!area || !panel || !items) return;
+
+    area.hidden = !canUseQuestionNavigation();
+    items.innerHTML = "";
+    if (!currentStory) return;
+
+    const all = getPuzzleSteps();
+    all.forEach((item, index) => {
+        const reachable = item.index <= furthestStepIndex;
+        const title = item.step.puzzle?.title || `問題${index + 1}`;
+        const button = makeButton(
+            `${reachable ? "" : "🔒 "}${index + 1}. ${title}${solvedPuzzles[item.index] ? " ✓" : ""}`,
+            "sub-button",
+            () => {
+                if (!reachable) return;
+                stepIndex = item.index;
+                contentIndex = 0;
+                showCurrentStep();
+                panel.classList.add("hidden");
+            }
+        );
+        button.disabled = !reachable;
+        if (item.index === stepIndex) button.classList.add("active");
+        items.appendChild(button);
+    });
+}
+
+$(".question-list-toggle").addEventListener("click", () => {
+    $(".question-list-panel").classList.toggle("hidden");
+});
+$(".question-list-close").addEventListener("click", () => {
+    $(".question-list-panel").classList.add("hidden");
+});
+
+$("#previous-question-button").addEventListener("click", () => {
+    const previous = getReachablePuzzleItems().filter(item => item.index < stepIndex).pop();
+    if (!previous) return;
+    stepIndex = previous.index;
     contentIndex = 0;
-
     showCurrentStep();
 });
+$("#next-question-button").addEventListener("click", () => {
+    const next = getReachablePuzzleItems().find(item => item.index > stepIndex);
+    if (!next) return;
+    stepIndex = next.index;
+    contentIndex = 0;
+    showCurrentStep();
+});
+
+// =====================================
+// 初期化
+// =====================================
+window.addEventListener("pagehide", () => {
+    saveProgress();
+});
+
+stories = [...demoStories];
+updateAccountMenu();
+displayStories();
+showScreen(menuScreen);
+loadPublishedStories();
