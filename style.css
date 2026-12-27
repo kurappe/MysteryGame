@@ -1,4 +1,8 @@
 
+/* =====================================
+   基本設定
+===================================== */
+
 * {
     margin: 0;
     padding: 0;
@@ -28,7 +32,7 @@ body {
     justify-content: center;
     align-items: center;
     padding: 30px 20px;
-    background-color: transparent;
+    background: transparent;
 }
 
 .hidden {
@@ -394,37 +398,6 @@ body.theme-normal .game-container {
 }
 
 /* =====================================
-   スマートフォン対応
-===================================== */
-
-@media (max-width: 600px) {
-
-    .game-container {
-        padding: 20px;
-    }
-
-    .description {
-        margin-bottom: 45px;
-    }
-
-    .story-card {
-        padding: 20px;
-    }
-
-    .story-header {
-        margin-bottom: 20px;
-    }
-
-    #story-content {
-        min-height: 150px;
-    }
-
-    .menu-container {
-        padding: 0 10px;
-    }
-}
-
-/* =====================================
    問題一覧・問題間移動
 ===================================== */
 
@@ -641,10 +614,35 @@ body.theme-happy .question-list-item.locked {
 }
 
 /* =====================================
-   小さい画面での調整
+   スマートフォン対応
 ===================================== */
 
 @media (max-width: 600px) {
+
+    .menu-container {
+        padding: 0 10px;
+    }
+
+    .game-container {
+        padding: 20px;
+    }
+
+    .description {
+        margin-bottom: 45px;
+    }
+
+    .story-card {
+        padding: 20px;
+    }
+
+    .story-header {
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+
+    #story-content {
+        min-height: 150px;
+    }
 
     .question-list-panel {
         padding: 13px;
@@ -660,13 +658,5 @@ body.theme-happy .question-list-item.locked {
 
     .editor-controls .sub-button:last-child {
         grid-column: auto;
-    }
-
-    .game-container {
-        padding: 20px;
-    }
-
-    .story-header {
-        flex-wrap: wrap;
     }
 }
