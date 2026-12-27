@@ -1,2303 +1,295 @@
 
-import {
-    auth,
-    db,
-    registerWithUsername,
-    loginWithUsername
-} from "./firebase.js";
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mystery Game</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
 
-import {
-    signInWithEmailAndPassword,
-    signOut,
-    onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+<main id="app">
 
-import {
-    collection,
-    addDoc,
-    getDocs,
-    doc,
-    updateDoc,
-    deleteDoc,
-    query,
-    where,
-    getDoc,
-    setDoc
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+    <!-- メニュー画面 -->
+    <section id="menu-screen" class="screen">
+        <div class="menu-container">
 
-// =====================================
-// 基本設定・状態
-// =====================================
-
-const ADMIN_UID = "0hQ2UciM51gfR2b43B9hr0vIhKH2";
-
-const SAVE_KEY = "mysteryGameSaves";
-const ACHIEVEMENT_KEY = "mysteryGameAchievements";
-
-let currentAdmin = null;
-let currentUser = null;
-let currentUsername = "";
-
-let currentStory = null;
+            <p class="subtitle">A STORY OF MYSTERY</p>
 
-let stepIndex = 0;
-let contentIndex = 0;
-let pausedScreen = null;
-
-let hintCount = 0;
-let furthestStepIndex = 0;
-
-let puzzleAnswers = {};
-let solvedPuzzles = {};
-let hintSteps = {};
-
-let stories = [];
-let editingStoryId = null;
-
-// ログイン中ユーザーのデータ
-let playerSaves = {};
-let playerAchievements = [];
-
-// Firebaseへの保存処理を順番に実行する
-let cloudSaveQueue = Promise.resolve();
-
-// 認証状態の切り替わりを管理
-let authStateVersion = 0;
-
-const $ = selector => document.querySelector(selector);
-
-const storyList = $("#story-list");
-
-const menuScreen = $("#menu-screen");
-const storyScreen = $("#story-screen");
-const puzzleScreen = $("#puzzle-screen");
-const pauseScreen = $("#pause-screen");
-const clearScreen = $("#clear-screen");
-
-const adminLoginScreen = $("#admin-login-screen");
-const adminScreen = $("#admin-screen");
-const editorScreen = $("#editor-screen");
-
-const demoStories = [];
-
-// =====================================
-// 共通関数
-// =====================================
-
-function showScreen(screen) {
-    if (!screen) return;
-
-    document.querySelectorAll(".screen").forEach(item => {
-        item.classList.add("hidden");
-    });
-
-    screen.classList.remove("hidden");
-}
-
-function makeElement(tag, className = "", text = "") {
-    const el = document.createElement(tag);
-
-    if (className) el.className = className;
-    if (text !== undefined) el.textContent = text;
-
-    return el;
-}
-
-function makeButton(text, className, callback) {
-    const button = makeElement("button", className, text);
-
-    button.type = "button";
-    button.addEventListener("click", callback);
-
-    return button;
-}
-
-function isAdmin() {
-    return Boolean(
-        currentAdmin &&
-        currentAdmin.uid === ADMIN_UID
-    );
-}
-
-function isLoggedIn() {
-    return Boolean(currentUser && !isAdmin());
-}
-
-function normalizeAnswer(value) {
-    return String(value ?? "")
-        .normalize("NFKC")
-        .trim()
-        .replace(/\s+/g, "")
-        .toLocaleLowerCase("ja");
-}
-
-function getPuzzleSteps() {
-    if (!currentStory) return [];
-
-    return currentStory.steps
-        .map((step, index) => ({ step, index }))
-        .filter(item => item.step.type === "puzzle");
-}
-
-function getAcceptedAnswers(puzzle) {
-    if (Array.isArray(puzzle.answers)) {
-        return puzzle.answers.filter(v => String(v).trim() !== "");
-    }
-
-    if (Array.isArray(puzzle.answer)) {
-        return puzzle.answer.filter(v => String(v).trim() !== "");
-    }
-
-    return puzzle.answer ? [puzzle.answer] : [];
-}
-
-// 最終問題などで {{答え1}} と書くと、1問目の回答に置き換える
-function replaceAnswerReferences(text) {
-    return String(text ?? "").replace(
-        /\{\{\s*答え(\d+)\s*\}\}/g,
-        (match, number) => {
-            const puzzleItem = getPuzzleSteps()[Number(number) - 1];
-
-            if (!puzzleItem) {
-                return "（参照する問題がありません）";
-            }
-
-            const answer = puzzleAnswers[puzzleItem.index];
-
-            return answer
-                ? String(answer)
-                : "（まだ回答されていません）";
-        }
-    );
-}
-
-function getStoryId(story) {
-    return story.id || story.title;
-}
-
-function cloneData(data) {
-    return JSON.parse(JSON.stringify(data));
-}
-
-// =====================================
-// セーブデータ・実績の保存先
-// =====================================
-
-// ゲスト用の保存キー
-function getGuestSaves() {
-    try {
-        const value = JSON.parse(
-            localStorage.getItem(SAVE_KEY) || "{}"
-        );
-
-        return value && typeof value === "object" && !Array.isArray(value)
-            ? value
-            : {};
-
-    } catch (error) {
-        console.error("ゲストセーブ読み込みエラー:", error);
-        return {};
-    }
-}
-
-function getGuestAchievements() {
-    try {
-        const value = JSON.parse(
-            localStorage.getItem(ACHIEVEMENT_KEY) || "[]"
-        );
-
-        return Array.isArray(value) ? value : [];
-
-    } catch (error) {
-        console.error("ゲスト実績読み込みエラー:", error);
-        return [];
-    }
-}
-
-// 現在のユーザーに対応するセーブデータを取得
-function getAllSaves() {
-    if (isLoggedIn()) {
-        return playerSaves;
-    }
-
-    return getGuestSaves();
-}
-
-function getAllAchievements() {
-    if (isLoggedIn()) {
-        return playerAchievements;
-    }
-
-    return getGuestAchievements();
-}
-
-// =====================================
-// クラウド保存
-// =====================================
-
-function saveLocalPlayerData() {
-    if (!isLoggedIn()) return;
-
-    try {
-        localStorage.setItem(
-            `mysteryGameSaves_${currentUser.uid}`,
-            JSON.stringify(playerSaves)
-        );
-
-        localStorage.setItem(
-            `mysteryGameAchievements_${currentUser.uid}`,
-            JSON.stringify(playerAchievements)
-        );
-
-    } catch (error) {
-        console.error("ローカル保存エラー:", error);
-    }
-}
-
-function saveGuestData() {
-    try {
-        localStorage.setItem(
-            SAVE_KEY,
-            JSON.stringify(getGuestSaves())
-        );
-
-        localStorage.setItem(
-            ACHIEVEMENT_KEY,
-            JSON.stringify(getGuestAchievements())
-        );
-
-    } catch (error) {
-        console.error("ゲスト保存エラー:", error);
-    }
-}
-
-function saveCloudPlayerData() {
-    if (!isLoggedIn()) return Promise.resolve();
-
-    const uid = currentUser.uid;
-
-    const data = {
-        saves: cloneData(playerSaves),
-        achievements: cloneData(playerAchievements),
-        updatedAt: Date.now()
-    };
-
-    cloudSaveQueue = cloudSaveQueue
-        .catch(error => {
-            console.error("前回のクラウド保存エラー:", error);
-        })
-        .then(async () => {
-            // 保存中に別のユーザーへ切り替わっていないか確認
-            if (!currentUser || currentUser.uid !== uid) return;
-
-            await setDoc(
-                doc(db, "playerData", uid),
-                data,
-                { merge: true }
-            );
-        });
-
-    return cloudSaveQueue;
-}
-
-// =====================================
-// ゲストデータの引き継ぎ
-// =====================================
-
-async function mergeGuestDataIntoAccount(user) {
-    const guestSaves = getGuestSaves();
-    const guestAchievements = getGuestAchievements();
-
-    const playerRef = doc(db, "playerData", user.uid);
-    const snapshot = await getDoc(playerRef);
-
-    const cloudData = snapshot.exists()
-        ? snapshot.data()
-        : {};
-
-    const cloudSaves =
-        cloudData.saves &&
-        typeof cloudData.saves === "object"
-            ? cloudData.saves
-            : {};
-
-    const cloudAchievements =
-        Array.isArray(cloudData.achievements)
-            ? cloudData.achievements
-            : [];
-
-    // 既存のクラウドセーブを優先する
-    const mergedSaves = {
-        ...guestSaves,
-        ...cloudSaves
-    };
-
-    // 実績は作品IDごとに統合する
-    const achievementMap = new Map();
-
-    for (const achievement of guestAchievements) {
-        if (achievement?.storyId) {
-            achievementMap.set(
-                achievement.storyId,
-                achievement
-            );
-        }
-    }
-
-    for (const achievement of cloudAchievements) {
-        if (achievement?.storyId) {
-            achievementMap.set(
-                achievement.storyId,
-                achievement
-            );
-        }
-    }
-
-    const mergedAchievements = [
-        ...achievementMap.values()
-    ];
-
-    await setDoc(
-        playerRef,
-        {
-            saves: mergedSaves,
-            achievements: mergedAchievements,
-            updatedAt: Date.now()
-        },
-        { merge: true }
-    );
-
-    playerSaves = mergedSaves;
-    playerAchievements = mergedAchievements;
-
-    saveLocalPlayerData();
-
-    // 引き継ぎが成功した場合のみゲストデータを消す
-    localStorage.removeItem(SAVE_KEY);
-    localStorage.removeItem(ACHIEVEMENT_KEY);
-}
-
-// =====================================
-// セーブデータ
-// =====================================
-
-function saveProgress() {
-    if (!currentStory) return;
-
-    const saves = getAllSaves();
-
-    saves[getStoryId(currentStory)] = {
-        stepIndex,
-        contentIndex,
-        hintCount,
-        furthestStepIndex,
-        puzzleAnswers,
-        solvedPuzzles,
-        hintSteps
-    };
-
-    if (isLoggedIn()) {
-        playerSaves = saves;
-
-        saveLocalPlayerData();
-        saveCloudPlayerData();
-
-    } else {
-        saveGuestData();
-    }
-}
-
-function loadProgress(story) {
-    const data = getAllSaves()[getStoryId(story)];
-
-    if (!data || !Number.isInteger(data.stepIndex)) {
-        return null;
-    }
-
-    if (
-        data.stepIndex < 0 ||
-        data.stepIndex >= story.steps.length
-    ) {
-        return null;
-    }
-
-    return {
-        stepIndex: data.stepIndex,
-
-        contentIndex: Number.isInteger(data.contentIndex)
-            ? data.contentIndex
-            : 0,
-
-        hintCount: Number(data.hintCount) || 0,
-
-        furthestStepIndex: Math.max(
-            data.stepIndex,
-            Number(data.furthestStepIndex) || data.stepIndex
-        ),
-
-        puzzleAnswers:
-            data.puzzleAnswers &&
-            typeof data.puzzleAnswers === "object"
-                ? data.puzzleAnswers
-                : {},
-
-        solvedPuzzles:
-            data.solvedPuzzles &&
-            typeof data.solvedPuzzles === "object"
-                ? data.solvedPuzzles
-                : (
-                    data.currentPuzzleSolved &&
-                    story.steps[data.stepIndex]?.type === "puzzle"
-                        ? { [data.stepIndex]: true }
-                        : {}
-                ),
-
-        hintSteps:
-            data.hintSteps &&
-            typeof data.hintSteps === "object"
-                ? data.hintSteps
-                : {}
-    };
-}
-
-function deleteSave(story) {
-    const saves = getAllSaves();
-
-    delete saves[getStoryId(story)];
-
-    if (isLoggedIn()) {
-        playerSaves = saves;
-
-        saveLocalPlayerData();
-        saveCloudPlayerData();
-
-    } else {
-        localStorage.setItem(
-            SAVE_KEY,
-            JSON.stringify(saves)
-        );
-    }
-}
-
-// =====================================
-// アカウントメニュー
-// =====================================
-
-function updateAccountMenu() {
-    const guestMenu = $("#guest-menu");
-    const userMenu = $("#user-menu");
-    const usernameText = $("#logged-in-username");
-
-    if (isLoggedIn()) {
-        if (guestMenu) guestMenu.hidden = true;
-        if (userMenu) userMenu.hidden = false;
-
-        if (usernameText) {
-            usernameText.textContent =
-                `${currentUsername || "ユーザー"} でログイン中`;
-        }
-
-    } else {
-        if (guestMenu) guestMenu.hidden = false;
-        if (userMenu) userMenu.hidden = true;
-
-        if (usernameText) {
-            usernameText.textContent = "";
-        }
-    }
-}
-
-// =====================================
-// 新規登録画面
-// =====================================
-
-$("#register-open-button").addEventListener("click", () => {
-    $("#register-username").value = "";
-    $("#register-password").value = "";
-    $("#register-password-confirm").value = "";
-    $("#register-error").textContent = "";
-
-    showScreen($("#register-screen"));
-});
-
-$("#register-back-button").addEventListener("click", () => {
-    showScreen(menuScreen);
-});
-
-// =====================================
-// 新規登録処理
-// =====================================
-
-$("#register-button").addEventListener("click", async () => {
-    const username = $("#register-username").value.trim();
-    const password = $("#register-password").value;
-    const passwordConfirm =
-        $("#register-password-confirm").value;
-
-    const error = $("#register-error");
-    const button = $("#register-button");
-
-    error.textContent = "";
-
-    if (!username || !password || !passwordConfirm) {
-        error.textContent = "すべての項目を入力してください。";
-        return;
-    }
-
-    if (password !== passwordConfirm) {
-        error.textContent = "パスワードが一致していません。";
-        return;
-    }
-
-    button.disabled = true;
-    button.textContent = "登録中...";
-
-    try {
-        const result = await registerWithUsername(
-            username,
-            password
-        );
-
-        // プロフィールを保存
-        await setDoc(
-            doc(db, "playerProfiles", result.user.uid),
-            {
-                username: username,
-                createdAt: Date.now()
-            },
-            { merge: true }
-        );
-
-        currentUser = result.user;
-        currentUsername = username;
-        currentAdmin = null;
-
-        // ゲストデータを引き継ぐ
-        await mergeGuestDataIntoAccount(result.user);
-
-        updateAccountMenu();
-        displayStories();
-
-        $("#register-password").value = "";
-        $("#register-password-confirm").value = "";
-
-        alert("アカウントを作成しました！");
-
-        showScreen(menuScreen);
-
-    } catch (err) {
-        console.error(err);
-
-        if (err.code === "auth/email-already-in-use") {
-            error.textContent =
-                "このユーザーネームはすでに使われています。";
-
-        } else if (err.code === "auth/weak-password") {
-            error.textContent =
-                "パスワードは6文字以上にしてください。";
-
-        } else {
-            error.textContent =
-                err.message || "登録に失敗しました。";
-        }
-
-    } finally {
-        button.disabled = false;
-        button.textContent = "アカウントを作成";
-    }
-});
-
-// =====================================
-// ログイン画面
-// =====================================
-
-$("#login-open-button").addEventListener("click", () => {
-    $("#login-username").value = "";
-    $("#login-password").value = "";
-    $("#login-error").textContent = "";
-
-    showScreen($("#login-screen"));
-});
-
-$("#login-back-button").addEventListener("click", () => {
-    showScreen(menuScreen);
-});
-
-// =====================================
-// ログイン処理
-// =====================================
-
-$("#login-button").addEventListener("click", async () => {
-    const username = $("#login-username").value.trim();
-    const password = $("#login-password").value;
-
-    const error = $("#login-error");
-    const button = $("#login-button");
-
-    error.textContent = "";
-
-    if (!username || !password) {
-        error.textContent =
-            "ユーザーネームとパスワードを入力してください。";
-        return;
-    }
-
-    button.disabled = true;
-    button.textContent = "ログイン中...";
-
-    try {
-        const result = await loginWithUsername(
-            username,
-            password
-        );
-
-        if (result.user.uid === ADMIN_UID) {
-            await signOut(auth);
-
-            error.textContent =
-                "このアカウントは一般ユーザーとしてログインできません。";
-
-            return;
-        }
-
-        const profileSnapshot = await getDoc(
-            doc(db, "playerProfiles", result.user.uid)
-        );
-
-        const profile = profileSnapshot.exists()
-            ? profileSnapshot.data()
-            : {};
-
-        currentUser = result.user;
-        currentAdmin = null;
-        currentUsername = profile.username || username;
-
-        await mergeGuestDataIntoAccount(result.user);
-
-        updateAccountMenu();
-        displayStories();
-
-        $("#login-password").value = "";
-
-        showScreen(menuScreen);
-
-    } catch (err) {
-        console.error(err);
-
-        error.textContent =
-            "ログインに失敗しました。入力内容を確認してください。";
-
-    } finally {
-        button.disabled = false;
-        button.textContent = "ログイン";
-    }
-});
-
-$("#login-password").addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-        $("#login-button").click();
-    }
-});
-
-// =====================================
-// ログアウト
-// =====================================
-
-$("#logout-button").addEventListener("click", async () => {
-    if (!confirm("ログアウトしますか？")) return;
-
-    try {
-        await signOut(auth);
-
-        currentUser = null;
-        currentUsername = "";
-        playerSaves = {};
-        playerAchievements = [];
-
-        updateAccountMenu();
-        displayStories();
-
-        showScreen(menuScreen);
-
-    } catch (error) {
-        console.error(error);
-        alert("ログアウトに失敗しました。");
-    }
-});
-
-// =====================================
-// 実績画面
-// =====================================
-
-$("#achievements-open-button").addEventListener("click", () => {
-    displayAchievements();
-    showScreen($("#achievements-screen"));
-});
-
-$("#achievements-back-button").addEventListener("click", () => {
-    showScreen(menuScreen);
-});
-
-function displayAchievements() {
-    const list = $("#achievement-list");
-    const summary = $("#achievement-summary");
-
-    list.innerHTML = "";
-
-    const achievements = getAllAchievements();
-
-    summary.textContent =
-        `クリアした作品：${achievements.length} 作品`;
-
-    if (achievements.length === 0) {
-        list.appendChild(
-            makeElement(
-                "p",
-                "empty-message",
-                "まだクリアした作品はありません。"
-            )
-        );
-
-        return;
-    }
-
-    const sorted = [...achievements].sort(
-        (a, b) => (b.clearedAt || 0) - (a.clearedAt || 0)
-    );
-
-    sorted.forEach(achievement => {
-        const card = makeElement("div", "achievement-card");
-
-        card.appendChild(
-            makeElement(
-                "h3",
-                "",
-                achievement.storyTitle || "タイトル不明"
-            )
-        );
-
-        const date = achievement.clearedAt
-            ? new Date(achievement.clearedAt).toLocaleString("ja-JP")
-            : "日時不明";
-
-        card.appendChild(
-            makeElement("p", "", `クリア日時：${date}`)
-        );
-
-        card.appendChild(
-            makeElement(
-                "p",
-                "",
-                `ヒント使用回数：${achievement.hintCount || 0} 回`
-            )
-        );
-
-        list.appendChild(card);
-    });
-}
-
-// =====================================
-// 実績記録
-// =====================================
-
-async function recordAchievement(story) {
-    const storyId = getStoryId(story);
-    const achievements = getAllAchievements();
-
-    // 同じ作品の実績は重複登録しない
-    const exists = achievements.some(
-        item => item.storyId === storyId
-    );
-
-    if (exists) return;
-
-    const achievement = {
-        storyId,
-        storyTitle: story.title || "タイトル不明",
-        clearedAt: Date.now(),
-        hintCount
-    };
-
-    achievements.push(achievement);
-
-    if (isLoggedIn()) {
-        playerAchievements = achievements;
-
-        saveLocalPlayerData();
-        await saveCloudPlayerData();
-
-    } else {
-        localStorage.setItem(
-            ACHIEVEMENT_KEY,
-            JSON.stringify(achievements)
-        );
-    }
-}
-
-// =====================================
-// Firebase認証状態の監視
-// =====================================
-
-onAuthStateChanged(auth, async user => {
-    const version = ++authStateVersion;
-
-    currentAdmin = null;
-    currentUser = null;
-    currentUsername = "";
-
-    playerSaves = {};
-    playerAchievements = [];
-
-    if (!user) {
-        updateAccountMenu();
-        displayStories();
-        return;
-    }
-
-    // 管理者の場合
-    if (user.uid === ADMIN_UID) {
-        currentAdmin = user;
-
-        updateAccountMenu();
-
-        return;
-    }
-
-    // 一般ユーザーの場合
-    currentUser = user;
-
-    try {
-        const profileSnapshot = await getDoc(
-            doc(db, "playerProfiles", user.uid)
-        );
-
-        if (version !== authStateVersion) return;
-
-        const profile = profileSnapshot.exists()
-            ? profileSnapshot.data()
-            : {};
-
-        currentUsername = profile.username || "ユーザー";
-
-        // クラウドデータを読み込む
-        await mergeGuestDataIntoAccount(user);
-
-        if (version !== authStateVersion) return;
-
-        updateAccountMenu();
-        displayStories();
-
-    } catch (error) {
-        console.error("ユーザーデータ読み込みエラー:", error);
-
-        if (version === authStateVersion) {
-            updateAccountMenu();
-        }
-    }
-});
-
-// =====================================
-// 管理者ログイン
-// =====================================
-
-$("#admin-login-open").addEventListener("click", () => {
-    $("#admin-email").value = "";
-    $("#admin-password").value = "";
-    $("#admin-login-error").textContent = "";
-
-    showScreen(adminLoginScreen);
-});
-
-$("#admin-login-back").addEventListener("click", () => {
-    showScreen(menuScreen);
-});
-
-$("#admin-login-button").addEventListener("click", async () => {
-    const email = $("#admin-email").value.trim();
-    const password = $("#admin-password").value;
-
-    const error = $("#admin-login-error");
-    const button = $("#admin-login-button");
-
-    error.textContent = "";
-
-    if (!email || !password) {
-        error.textContent =
-            "メールアドレスとパスワードを入力してください。";
-        return;
-    }
-
-    button.disabled = true;
-    button.textContent = "ログイン中...";
-
-    try {
-        const result = await signInWithEmailAndPassword(
-            auth,
-            email,
-            password
-        );
-
-        if (result.user.uid !== ADMIN_UID) {
-            await signOut(auth);
-
-            error.textContent =
-                "管理者として登録されていないアカウントです。";
-
-            return;
-        }
-
-        currentAdmin = result.user;
-        currentUser = null;
-        currentUsername = "";
-
-        $("#admin-password").value = "";
-
-        await loadAdminStories();
-
-        showScreen(adminScreen);
-
-    } catch (err) {
-        console.error(err);
-
-        error.textContent =
-            "ログインに失敗しました。入力内容を確認してください。";
-
-    } finally {
-        button.disabled = false;
-        button.textContent = "ログイン";
-    }
-});
-
-$("#admin-password").addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-        $("#admin-login-button").click();
-    }
-});
-
-// =====================================
-// 管理者ログアウト
-// =====================================
-
-$("#admin-logout-button").addEventListener("click", async () => {
-    if (!confirm("管理者からログアウトしますか？")) return;
-
-    try {
-        await signOut(auth);
-
-        currentAdmin = null;
-        currentUser = null;
-        currentUsername = "";
-
-        updateAccountMenu();
-        showScreen(menuScreen);
-
-    } catch (error) {
-        console.error(error);
-        alert("ログアウトに失敗しました。");
-    }
-});
-
-$("#admin-menu-button").addEventListener("click", () => {
-    displayStories();
-    showScreen(menuScreen);
-});
-
-$("#admin-create-button").addEventListener("click", () => {
-    if (isAdmin()) openEditor(null);
-});
-
-// =====================================
-// 管理者の作品一覧
-// =====================================
-
-function createAdminStoryList() {
-    let container = $("#admin-story-list");
-
-    if (container) return container;
-
-    container = makeElement("div", "admin-story-list");
-    container.id = "admin-story-list";
-
-    $("#admin-create-button").insertAdjacentElement(
-        "afterend",
-        container
-    );
-
-    return container;
-}
-
-async function loadAdminStories() {
-    if (!isAdmin()) return;
-
-    const container = createAdminStoryList();
-
-    container.innerHTML = "<p>作品を読み込み中...</p>";
-
-    try {
-        const snapshot = await getDocs(
-            collection(db, "stories")
-        );
-
-        container.innerHTML = "";
-
-        if (snapshot.empty) {
-            container.appendChild(
-                makeElement("p", "", "まだ作品がありません。")
-            );
-
-            return;
-        }
-
-        snapshot.forEach(item => {
-            const data = item.data();
-
-            const card = makeElement("div", "story-card");
-
-            card.appendChild(
-                makeElement("h3", "", data.title || "タイトルなし")
-            );
-
-            card.appendChild(
-                makeElement("p", "", data.description || "説明なし")
-            );
-
-            card.appendChild(
-                makeElement(
-                    "p",
-                    "",
-                    "公開設定：" + (data.status || "下書き")
-                )
-            );
-
-            card.appendChild(
-                makeButton(
-                    "編集",
-                    "main-button",
-                    () => openEditor({ id: item.id, ...data })
-                )
-            );
-
-            card.appendChild(
-                makeButton(
-                    "削除",
-                    "sub-button",
-                    () => removeStory(item.id, data.title)
-                )
-            );
-
-            container.appendChild(card);
-        });
-
-    } catch (error) {
-        console.error(error);
-
-        container.textContent =
-            "作品を読み込めませんでした。Firebaseのルールを確認してください。";
-    }
-}
-
-async function removeStory(id, title) {
-    if (!isAdmin()) return;
-
-    if (!confirm(
-        `「${title || "この作品"}」を削除しますか？\nこの操作は取り消せません。`
-    )) {
-        return;
-    }
-
-    try {
-        await deleteDoc(doc(db, "stories", id));
-
-        alert("作品を削除しました。");
-
-        await loadAdminStories();
-        await loadPublishedStories();
-
-    } catch (error) {
-        console.error(error);
-        alert("削除できませんでした。");
-    }
-}
-
-// =====================================
-// 作品編集画面
-// =====================================
-
-function openEditor(story) {
-    if (!isAdmin()) return;
-
-    editingStoryId = story?.id || null;
-
-    $("#editor-title").value = story?.title || "";
-    $("#editor-description").value = story?.description || "";
-    $("#editor-status").value = story?.status || "下書き";
-
-    $("#editor-question-navigation").checked =
-        story?.enableQuestionNavigation !== false;
-
-    $("#editor-message").textContent = "";
-    $("#editor-steps").innerHTML = "";
-
-    if (Array.isArray(story?.steps)) {
-        story.steps.forEach(step => {
-            addEditorStep(step.type, step);
-        });
-    }
-
-    const heading = editorScreen.querySelector("h2");
-
-    if (heading) {
-        heading.textContent = story
-            ? "EDIT STORY"
-            : "STORY EDITOR";
-    }
-
-    showScreen(editorScreen);
-}
-
-$("#add-scene-button").addEventListener("click", () => {
-    addEditorStep("scene");
-});
-
-$("#add-puzzle-button").addEventListener("click", () => {
-    addEditorStep("puzzle");
-});
-
-function addEditorStep(type, existingData = null) {
-    const container = $("#editor-steps");
-
-    const card = makeElement("div", "editor-step");
-
-    card.dataset.type = type;
-
-    card.appendChild(
-        makeElement(
-            "h3",
-            "",
-            type === "scene" ? "ストーリー" : "謎解き"
-        )
-    );
-
-    const label = text => {
-        card.appendChild(makeElement("label", "", text));
-    };
-
-    const input = (className, placeholder, value = "") => {
-        const el = makeElement("input");
-
-        el.type = "text";
-        el.className = className;
-        el.placeholder = placeholder;
-        el.value = value || "";
-
-        card.appendChild(el);
-
-        return el;
-    };
-
-    const textarea = (className, placeholder, value = "") => {
-        const el = makeElement("textarea");
-
-        el.className = className;
-        el.placeholder = placeholder;
-        el.value = value || "";
-
-        card.appendChild(el);
-
-        return el;
-    };
-
-    const select = (className, options, selected) => {
-        const el = makeElement("select");
-
-        el.className = className;
-
-        options.forEach(([value, text]) => {
-            const option = makeElement("option", "", text);
-
-            option.value = value;
-            option.selected = value === selected;
-
-            el.appendChild(option);
-        });
-
-        card.appendChild(el);
-
-        return el;
-    };
-
-    if (type === "scene") {
-        const scene = existingData?.scene || {};
-
-        label("場面タイトル");
-
-        input(
-            "step-title",
-            "例：不思議な部屋",
-            scene.title
-        );
-
-        label("背景テーマ");
-
-        select(
-            "step-theme",
-            [
-                ["normal", "通常"],
-                ["horror", "ホラー"],
-                ["happy", "ハッピー"],
-                ["mystery", "ミステリー"]
-            ],
-            scene.theme || "normal"
-        );
-
-        label("文章形式");
-
-        select(
-            "step-mode",
-            [
-                ["page", "ページ形式"],
-                ["dialogue", "会話形式"]
-            ],
-            scene.mode || "page"
-        );
-
-        label("背景画像URL");
-
-        input(
-            "step-background",
-            "画像のURL（任意）",
-            scene.backgroundImage
-        );
-
-        const contents = scene.contents || [];
-
-        label("話し手（会話形式の場合・全行共通）");
-
-        input(
-            "step-speaker",
-            "例：主人公",
-            contents[0]?.speaker || ""
-        );
-
-        label("ストーリー本文（改行で次の文章）");
-
-        textarea(
-            "step-contents",
-            "文章を入力してください。\n改行すると次の文章に分かれます。",
-            contents.map(item => item.text).join("\n")
-        );
-
-    } else {
-        const puzzle = existingData?.puzzle || {};
-
-        label("問題タイトル");
-
-        input(
-            "step-title",
-            "例：最初の謎",
-            puzzle.title
-        );
-
-        label("問題文");
-
-        textarea(
-            "step-description",
-            "問題文を入力してください",
-            puzzle.description
-        );
-
-        label("正解（複数ある場合は1行に1つ）");
-
-        const accepted = Array.isArray(puzzle.answers)
-            ? puzzle.answers
-            : (
-                Array.isArray(puzzle.answer)
-                    ? puzzle.answer
-                    : (puzzle.answer ? [puzzle.answer] : [])
-            );
-
-        textarea(
-            "step-answers",
-            "例：りんご\nリンゴ\n林檎",
-            accepted.join("\n")
-        );
-
-        label("ヒント");
-
-        textarea(
-            "step-hint",
-            "ヒントを入力してください",
-            puzzle.hint
-        );
-
-        label("問題画像URL");
-
-        input(
-            "step-image",
-            "画像のURL（任意）",
-            puzzle.image
-        );
-    }
-
-    const controls = makeElement("div", "editor-controls");
-
-    controls.appendChild(
-        makeButton("↑ 上へ", "sub-button", () => {
-            const previous = card.previousElementSibling;
-
-            if (previous) {
-                container.insertBefore(card, previous);
-            }
-        })
-    );
-
-    controls.appendChild(
-        makeButton("↓ 下へ", "sub-button", () => {
-            const next = card.nextElementSibling;
-
-            if (next) {
-                container.insertBefore(next, card);
-            }
-        })
-    );
-
-    controls.appendChild(
-        makeButton("この項目を削除", "sub-button", () => {
-            card.remove();
-        })
-    );
-
-    card.appendChild(controls);
-
-    container.appendChild(card);
-}
-
-function collectEditorSteps() {
-    const cards = [
-        ...document.querySelectorAll("#editor-steps .editor-step")
-    ];
-
-    const steps = [];
-
-    for (const card of cards) {
-        const title =
-            card.querySelector(".step-title")?.value.trim() || "";
-
-        if (card.dataset.type === "scene") {
-            const text =
-                card.querySelector(".step-contents").value.trim();
-
-            const mode =
-                card.querySelector(".step-mode").value;
-
-            const speaker =
-                card.querySelector(".step-speaker").value.trim();
-
-            if (!title || !text) {
-                throw new Error(
-                    "ストーリーのタイトルと本文を入力してください。"
-                );
-            }
-
-            const contents = text
-                .split("\n")
-                .map(line => line.trim())
-                .filter(Boolean)
-                .map(line => (
-                    mode === "dialogue"
-                        ? {
-                            speaker: speaker || "？？？",
-                            text: line
-                        }
-                        : { text: line }
-                ));
-
-            steps.push({
-                type: "scene",
-
-                scene: {
-                    title,
-
-                    theme:
-                        card.querySelector(".step-theme").value,
-
-                    backgroundImage:
-                        card.querySelector(".step-background").value.trim(),
-
-                    mode,
-                    contents
-                }
-            });
-
-        } else {
-            const description =
-                card.querySelector(".step-description").value.trim();
-
-            const answers =
-                card.querySelector(".step-answers").value
-                    .split("\n")
-                    .map(value => value.trim())
-                    .filter(Boolean);
-
-            const hint =
-                card.querySelector(".step-hint").value.trim();
-
-            const image =
-                card.querySelector(".step-image").value.trim();
-
-            if (!title || !description || !answers.length || !hint) {
-                throw new Error(
-                    "謎解きのタイトル・問題文・正解（1つ以上）・ヒントを入力してください。"
-                );
-            }
-
-            steps.push({
-                type: "puzzle",
-
-                puzzle: {
-                    title,
-                    description,
-                    answers,
-                    hint,
-                    image
-                }
-            });
-        }
-    }
-
-    if (!steps.length) {
-        throw new Error(
-            "ストーリーか謎解きを1つ以上追加してください。"
-        );
-    }
-
-    return steps;
-}
-
-$("#editor-save-button").addEventListener(
-    "click",
-    saveEditorStory
-);
-
-async function saveEditorStory() {
-    if (!isAdmin()) return;
-
-    const message = $("#editor-message");
-    const button = $("#editor-save-button");
-
-    const title = $("#editor-title").value.trim();
-    const description =
-        $("#editor-description").value.trim();
-
-    const status = $("#editor-status").value;
-
-    if (!title) {
-        message.textContent =
-            "作品タイトルを入力してください。";
-
-        return;
-    }
-
-    let steps;
-
-    try {
-        steps = collectEditorSteps();
-
-    } catch (error) {
-        message.textContent = error.message;
-        return;
-    }
-
-    const data = {
-        title,
-        description,
-        status,
-
-        enableQuestionNavigation:
-            $("#editor-question-navigation").checked,
-
-        steps,
-        updatedAt: Date.now()
-    };
-
-    button.disabled = true;
-    button.textContent = "保存中...";
-
-    try {
-        if (editingStoryId) {
-            await updateDoc(
-                doc(db, "stories", editingStoryId),
-                data
-            );
-
-        } else {
-            data.createdAt = Date.now();
-
-            await addDoc(
-                collection(db, "stories"),
-                data
-            );
-        }
-
-        await loadPublishedStories();
-        await loadAdminStories();
-
-        alert("作品を保存しました！");
-
-        showScreen(adminScreen);
-
-    } catch (error) {
-        console.error(error);
-
-        message.textContent =
-            "保存できませんでした。Firebaseの設定を確認してください。";
-
-    } finally {
-        button.disabled = false;
-        button.textContent = "作品を保存";
-    }
-}
-
-$("#editor-back-button").addEventListener("click", () => {
-    showScreen(adminScreen);
-});
-
-// =====================================
-// 公開作品一覧
-// =====================================
-
-async function loadPublishedStories() {
-    try {
-        const q = query(
-            collection(db, "stories"),
-            where("status", "==", "公開中")
-        );
-
-        const snapshot = await getDocs(q);
-
-        stories = [
-            ...demoStories,
-            ...snapshot.docs.map(item => ({
-                id: item.id,
-                ...item.data()
-            }))
-        ];
-
-        displayStories();
-
-    } catch (error) {
-        console.error("公開作品読み込みエラー:", error);
-
-        stories = [...demoStories];
-
-        displayStories();
-    }
-}
-
-function displayStories() {
-    storyList.innerHTML = "";
-
-    const published = stories.filter(
-        story => story.status === "公開中"
-    );
-
-    const continueButton = $("#continue-button");
-
-    const saves = getAllSaves();
-
-    const resumable = published.find(
-        story => saves[getStoryId(story)]
-    );
-
-    continueButton.hidden = !resumable;
-
-    continueButton.onclick = () => {
-        if (resumable) continueStory(resumable);
-    };
-
-    if (!published.length) {
-        storyList.appendChild(
-            makeElement(
-                "p",
-                "empty-message",
-                "まだ公開されている作品はありません。"
-            )
-        );
-
-        return;
-    }
-
-    published.forEach(story => {
-        const card = makeElement("div", "story-card");
-
-        card.appendChild(
-            makeElement(
-                "h3",
-                "",
-                story.title || "タイトルなし"
-            )
-        );
-
-        card.appendChild(
-            makeElement("p", "", story.description || "")
-        );
-
-        card.appendChild(
-            makeElement("p", "", story.status)
-        );
-
-        card.addEventListener("click", () => {
-            selectStory(story);
-        });
-
-        storyList.appendChild(card);
-    });
-}
-
-function selectStory(story) {
-    const data = loadProgress(story);
-
-    if (!data) {
-        startStory(story);
-        return;
-    }
-
-    const resume = confirm(
-        "この作品には中断データがあります。\n\nOK：続きから\nキャンセル：最初から"
-    );
-
-    if (resume) {
-        continueStory(story);
-
-    } else if (
-        confirm(
-            "最初から始めますか？\n以前の中断データは削除されます。"
-        )
-    ) {
-        startStory(story);
-    }
-}
-
-// =====================================
-// ゲーム開始・再開
-// =====================================
-
-function resetGameState() {
-    stepIndex = 0;
-    contentIndex = 0;
-    hintCount = 0;
-    furthestStepIndex = 0;
-
-    puzzleAnswers = {};
-    solvedPuzzles = {};
-    hintSteps = {};
-}
-
-function startStory(story) {
-    deleteSave(story);
-
-    currentStory = story;
-
-    resetGameState();
-
-    changeTheme("normal");
-
-    showCurrentStep();
-}
-
-function continueStory(story) {
-    const data = loadProgress(story);
-
-    if (!data) {
-        startStory(story);
-        return;
-    }
-
-    currentStory = story;
-
-    stepIndex = data.stepIndex;
-    contentIndex = data.contentIndex;
-    hintCount = data.hintCount;
-    furthestStepIndex = data.furthestStepIndex;
-
-    puzzleAnswers = data.puzzleAnswers;
-    solvedPuzzles = data.solvedPuzzles;
-    hintSteps = data.hintSteps;
-
-    showCurrentStep();
-}
-
-function showCurrentStep() {
-    if (!currentStory) return;
-
-    if (stepIndex >= currentStory.steps.length) {
-        showClearScreen();
-        return;
-    }
-
-    furthestStepIndex = Math.max(
-        furthestStepIndex,
-        stepIndex
-    );
-
-    const step = currentStory.steps[stepIndex];
-
-    if (step.type === "scene") {
-        displayScene(step.scene);
-
-        showScreen(storyScreen);
-
-        pausedScreen = storyScreen;
-
-    } else if (step.type === "puzzle") {
-        showPuzzle(step.puzzle);
-    }
-
-    updateQuestionLists();
-
-    saveProgress();
-}
-
-// =====================================
-// ストーリー表示
-// =====================================
-
-function displayScene(scene) {
-    changeTheme(
-        scene.theme,
-        scene.backgroundImage
-    );
-
-    displayStoryContent(scene);
-}
-
-function displayStoryContent(scene) {
-    const content =
-        scene.contents?.[contentIndex] || { text: "" };
-
-    $("#scene-title").textContent =
-        scene.title || "ストーリー";
-
-    const total = currentStory.steps
-        .filter(step => step.type === "scene")
-        .reduce(
-            (sum, step) =>
-                sum + (step.scene.contents?.length || 0),
-            0
-        );
-
-    let before = 0;
-
-    currentStory.steps
-        .slice(0, stepIndex)
-        .forEach(step => {
-            if (step.type === "scene") {
-                before += step.scene.contents?.length || 0;
-            }
-        });
-
-    $("#story-progress").textContent =
-        `${before + contentIndex + 1} / ${total}`;
-
-    $("#story-speaker").textContent =
-        scene.mode === "dialogue"
-            ? (content.speaker || "")
-            : "";
+            <h1>MYSTERY<br>GAME</h1>
 
-    $("#story-text").textContent =
-        content.text || "";
+            <p class="description">
+                謎を解き、物語の真実を見つけ出せ。
+            </p>
 
-    $("#story-next-button").textContent =
-        contentIndex < (scene.contents?.length || 1) - 1
-            ? "次へ"
-            : "次の場面へ";
-}
+            <button id="continue-button" class="main-button" hidden>
+                続きから
+            </button>
 
-$("#story-next-button").addEventListener("click", () => {
-    if (!currentStory) return;
+            <div class="works-title">SELECT A STORY</div>
 
-    const step = currentStory.steps[stepIndex];
+            <div id="story-list" class="story-list">
+                <p class="empty-message">
+                    まだ公開されている作品はありません。
+                </p>
+            </div>
 
-    if (!step || step.type !== "scene") return;
+            <button id="admin-login-open" class="sub-button">
+                管理者ログイン
+            </button>
 
-    contentIndex++;
+            <p class="footer-text">
+                MYSTERY GAME PROJECT
+            </p>
 
-    if (contentIndex < step.scene.contents.length) {
-        displayStoryContent(step.scene);
+        </div>
+    </section>
 
-        saveProgress();
+    <!-- ストーリー画面 -->
+    <section id="story-screen" class="screen hidden">
+        <div class="game-container">
 
-        return;
-    }
+            <button class="pause-button" id="pause-button">
+                中断
+            </button>
 
-    stepIndex++;
-    contentIndex = 0;
+            <div class="story-header">
+                <p id="scene-title" class="scene-title">
+                    場面タイトル
+                </p>
 
-    showCurrentStep();
-});
+                <p id="story-progress" class="story-progress">
+                    1 / 1
+                </p>
+            </div>
 
-// =====================================
-// 謎解き表示
-// =====================================
+            <div id="story-content">
+                <h2 id="story-speaker"></h2>
+                <div id="story-text"></div>
+            </div>
 
-function showPuzzle(puzzle) {
-    $("#puzzle-title").textContent =
-        puzzle.title || "謎解き";
+            <button id="story-next-button" class="main-button">
+                次へ
+            </button>
 
-    $("#puzzle-description").textContent =
-        replaceAnswerReferences(puzzle.description);
+        </div>
+    </section>
 
-    const imageArea = $("#puzzle-image-area");
+    <!-- 問題画面 -->
+    <section id="puzzle-screen" class="screen hidden">
+        <div class="game-container">
 
-    imageArea.innerHTML = "";
+            <button class="pause-button" id="puzzle-pause-button">
+                中断
+            </button>
 
-    if (puzzle.image) {
-        const image = makeElement("img");
+            <div id="puzzle-content">
 
-        image.src = puzzle.image;
-        image.alt = "問題画像";
+                <h2 id="puzzle-title">謎解き</h2>
 
-        imageArea.appendChild(image);
-    }
+                <div id="puzzle-description"></div>
 
-    const input = $("#puzzle-answer");
+                <div id="puzzle-image-area"></div>
 
-    input.value = puzzleAnswers[stepIndex] || "";
-    input.disabled = false;
+                <input
+                    type="text"
+                    id="puzzle-answer"
+                    placeholder="答えを入力してください"
+                >
 
-    $("#puzzle-feedback").textContent =
-        solvedPuzzles[stepIndex]
-            ? "正解済みです。答えを変更して再判定できます。"
-            : "";
+                <button id="puzzle-submit-button" class="main-button">
+                    解答する
+                </button>
 
-    $("#puzzle-submit-button").hidden = false;
+                <p id="puzzle-feedback"></p>
 
-    $("#puzzle-submit-button").textContent =
-        solvedPuzzles[stepIndex]
-            ? "回答を更新"
-            : "解答する";
+                <button id="hint-button" class="sub-button">
+                    ヒントを見る
+                </button>
 
-    $("#hint-content").textContent =
-        hintSteps[stepIndex]
-            ? "ヒント：" + replaceAnswerReferences(puzzle.hint)
-            : "";
+                <div id="hint-content"></div>
 
-    $("#hint-button").disabled = false;
+                <button id="puzzle-next-button" class="main-button" hidden>
+                    次へ
+                </button>
 
-    $("#puzzle-next-button").hidden =
-        !solvedPuzzles[stepIndex];
+            </div>
+        </div>
+    </section>
 
-    $("#puzzle-next-button").textContent = "次へ";
+    <!-- 中断画面 -->
+    <section id="pause-screen" class="screen hidden">
+        <div class="game-container">
 
-    showScreen(puzzleScreen);
+            <h2>PAUSE</h2>
 
-    pausedScreen = puzzleScreen;
+            <p>ゲームを中断しています。</p>
 
-    updateQuestionLists();
-    updatePuzzleNavigation();
-}
+            <button id="resume-button" class="main-button">
+                続きから再開
+            </button>
 
-$("#puzzle-submit-button").addEventListener("click", () => {
-    if (!currentStory) return;
+            <button id="restart-button" class="sub-button">
+                最初からやり直す
+            </button>
 
-    const step = currentStory.steps[stepIndex];
+            <button id="return-menu-button" class="sub-button">
+                メニューに戻る
+            </button>
 
-    if (!step || step.type !== "puzzle") return;
+        </div>
+    </section>
 
-    const answer = $("#puzzle-answer").value.trim();
+    <!-- クリア画面 -->
+    <section id="clear-screen" class="screen hidden">
+        <div class="game-container">
 
-    const feedback = $("#puzzle-feedback");
+            <p class="subtitle">CONGRATULATIONS</p>
 
-    if (!answer) {
-        feedback.textContent = "答えを入力してください。";
-        return;
-    }
+            <h2>GAME CLEAR</h2>
 
-    puzzleAnswers[stepIndex] = answer;
+            <p id="clear-story-title"></p>
 
-    const normalized = normalizeAnswer(answer);
+            <p>
+                ヒントを見た回数：
+                <strong id="clear-hint-count">0 回</strong>
+            </p>
 
-    const accepted = getAcceptedAnswers(step.puzzle)
-        .map(normalizeAnswer);
+            <button id="clear-menu-button" class="main-button">
+                メニューに戻る
+            </button>
 
-    if (accepted.includes(normalized)) {
-        solvedPuzzles[stepIndex] = true;
+        </div>
+    </section>
 
-        feedback.textContent = "正解！謎が解けた！";
+    <!-- 管理者ログイン画面 -->
+    <section id="admin-login-screen" class="screen hidden">
+        <div class="game-container">
 
-        $("#puzzle-next-button").hidden = false;
+            <p class="subtitle">ADMINISTRATION</p>
 
-        $("#puzzle-submit-button").textContent =
-            "回答を更新";
+            <h2>ADMIN LOGIN</h2>
 
-    } else {
-        solvedPuzzles[stepIndex] = false;
+            <p>管理者専用ログイン</p>
 
-        feedback.textContent =
-            "残念。不正解です。もう一度考えてみよう！";
+            <input
+                type="email"
+                id="admin-email"
+                placeholder="メールアドレス"
+                autocomplete="username"
+            >
 
-        $("#puzzle-next-button").hidden = true;
-    }
+            <input
+                type="password"
+                id="admin-password"
+                placeholder="パスワード"
+                autocomplete="current-password"
+            >
 
-    saveProgress();
+            <p id="admin-login-error"></p>
 
-    updateQuestionLists();
-    updatePuzzleNavigation();
-});
+            <button id="admin-login-button" class="main-button">
+                ログイン
+            </button>
 
-$("#puzzle-answer").addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-        $("#puzzle-submit-button").click();
-    }
-});
+            <button id="admin-login-back" class="sub-button">
+                戻る
+            </button>
 
-$("#puzzle-next-button").addEventListener("click", () => {
-    if (!currentStory || !solvedPuzzles[stepIndex]) return;
+        </div>
+    </section>
 
-    stepIndex++;
-    contentIndex = 0;
+    <!-- 管理者メニュー -->
+    <section id="admin-screen" class="screen hidden">
+        <div class="game-container">
 
-    showCurrentStep();
-});
+            <p class="subtitle">ADMINISTRATION</p>
 
-// =====================================
-// 問題間移動
-// =====================================
+            <h2>ADMIN MENU</h2>
 
-function navigateToPuzzle(targetStepIndex) {
-    if (!currentStory) return;
+            <p>管理者メニュー</p>
 
-    if (!currentStory.enableQuestionNavigation) return;
+            <button id="admin-create-button" class="main-button">
+                新しい作品を作る
+            </button>
 
-    if (targetStepIndex > furthestStepIndex) return;
+            <button id="admin-logout-button" class="sub-button">
+                ログアウト
+            </button>
 
-    const target = currentStory.steps[targetStepIndex];
+            <button id="admin-menu-button" class="sub-button">
+                ゲームメニューへ戻る
+            </button>
 
-    if (!target || target.type !== "puzzle") return;
+        </div>
+    </section>
 
-    stepIndex = targetStepIndex;
-    contentIndex = 0;
+</main>
 
-    showCurrentStep();
-}
+<!-- 作品編集画面 -->
+<section id="editor-screen" class="screen hidden">
+    <div class="game-container">
 
-function updatePuzzleNavigation() {
-    const puzzles = getPuzzleSteps();
+        <h2>STORY EDITOR</h2>
+        <p>作品編集画面</p>
 
-    const reached = puzzles.filter(
-        item => item.index <= furthestStepIndex
-    );
+        <div class="editor-section">
+            <h3>作品の基本情報</h3>
 
-    const currentPosition = reached.findIndex(
-        item => item.index === stepIndex
-    );
+            <label for="editor-title">作品タイトル</label>
+            <input
+                type="text"
+                id="editor-title"
+                placeholder="作品のタイトル"
+            >
 
-    const previous =
-        currentPosition > 0
-            ? reached[currentPosition - 1]
-            : null;
+            <label for="editor-description">作品の説明</label>
+            <textarea
+                id="editor-description"
+                placeholder="作品の紹介文"
+            ></textarea>
 
-    const next =
-        currentPosition >= 0 &&
-        currentPosition < reached.length - 1
-            ? reached[currentPosition + 1]
-            : null;
+            <label for="editor-status">公開設定</label>
+            <select id="editor-status">
+                <option value="下書き">下書き</option>
+                <option value="公開中">公開中</option>
+            </select>
+        </div>
 
-    $("#previous-question-button").disabled = !previous;
-    $("#next-question-button").disabled = !next;
+        <hr>
 
-    const enabled =
-        currentStory?.enableQuestionNavigation !== false;
+        <div class="editor-section">
+            <h3>ストーリー・謎の追加</h3>
 
-    $("#previous-question-button").hidden = !enabled;
-    $("#next-question-button").hidden = !enabled;
-}
+            <button id="add-scene-button" class="main-button">
+                ストーリーを追加
+            </button>
 
-$("#previous-question-button").addEventListener("click", () => {
-    const puzzles = getPuzzleSteps().filter(
-        item => item.index <= furthestStepIndex
-    );
+            <button id="add-puzzle-button" class="main-button">
+                謎解きを追加
+            </button>
 
-    const position = puzzles.findIndex(
-        item => item.index === stepIndex
-    );
+            <div id="editor-steps"></div>
+        </div>
 
-    if (position > 0) {
-        navigateToPuzzle(puzzles[position - 1].index);
-    }
-});
+        <hr>
 
-$("#next-question-button").addEventListener("click", () => {
-    const puzzles = getPuzzleSteps().filter(
-        item => item.index <= furthestStepIndex
-    );
+        <button id="editor-save-button" class="main-button">
+            作品を保存
+        </button>
 
-    const position = puzzles.findIndex(
-        item => item.index === stepIndex
-    );
+        <button id="editor-back-button" class="sub-button">
+            管理者メニューへ戻る
+        </button>
 
-    if (
-        position >= 0 &&
-        position < puzzles.length - 1
-    ) {
-        navigateToPuzzle(puzzles[position + 1].index);
-    }
-});
+        <p id="editor-message"></p>
 
-// =====================================
-// 問題一覧
-// =====================================
+    </div>
+</section>
 
-function updateQuestionLists() {
-    if (!currentStory) return;
+<!-- JavaScript -->
+<script type="module" src="script.js"></script>
 
-    document.querySelectorAll(".question-list-toggle")
-        .forEach(button => {
-            button.hidden =
-                currentStory.enableQuestionNavigation === false;
-        });
-
-    document.querySelectorAll(".question-list-items")
-        .forEach(container => {
-            container.innerHTML = "";
-
-            getPuzzleSteps().forEach((item, index) => {
-                const reached =
-                    item.index <= furthestStepIndex;
-
-                const solved =
-                    Boolean(solvedPuzzles[item.index]);
-
-                const isCurrent =
-                    item.index === stepIndex;
-
-                const button = makeButton(
-                    `第${index + 1}問　${item.step.puzzle.title || "タイトルなし"}　` +
-                    (
-                        isCurrent
-                            ? "（現在）"
-                            : solved
-                                ? "（回答済み）"
-                                : reached
-                                    ? "（到達済み）"
-                                    : "（未到達）"
-                    ),
-
-                    `question-list-item ${reached ? "" : "locked"} ${isCurrent ? "current" : ""}`,
-
-                    () => {
-                        if (!reached) return;
-
-                        navigateToPuzzle(item.index);
-
-                        closeQuestionLists();
-                    }
-                );
-
-                button.disabled = !reached;
-
-                container.appendChild(button);
-            });
-        });
-
-    updatePuzzleNavigation();
-}
-
-function closeQuestionLists() {
-    document.querySelectorAll(".question-list-panel")
-        .forEach(panel => {
-            panel.classList.add("hidden");
-        });
-}
-
-document.querySelectorAll(".question-list-toggle")
-    .forEach(button => {
-        button.addEventListener("click", () => {
-            const panel = button.nextElementSibling;
-
-            panel.classList.toggle("hidden");
-
-            if (!panel.classList.contains("hidden")) {
-                updateQuestionLists();
-            }
-        });
-    });
-
-document.querySelectorAll(".question-list-close")
-    .forEach(button => {
-        button.addEventListener("click", closeQuestionLists);
-    });
-
-// =====================================
-// ヒント
-// =====================================
-
-$("#hint-button").addEventListener("click", () => {
-    if (!currentStory) return;
-
-    const step = currentStory.steps[stepIndex];
-
-    if (!step || step.type !== "puzzle") return;
-
-    hintCount++;
-
-    hintSteps[stepIndex] =
-        (Number(hintSteps[stepIndex]) || 0) + 1;
-
-    $("#hint-content").textContent =
-        "ヒント：" + replaceAnswerReferences(step.puzzle.hint);
-
-    saveProgress();
-});
-
-// =====================================
-// クリア画面
-// =====================================
-
-async function showClearScreen() {
-    $("#clear-story-title").textContent =
-        currentStory.title;
-
-    $("#clear-hint-count").textContent =
-        `${hintCount} 回`;
-
-    try {
-        await recordAchievement(currentStory);
-
-    } catch (error) {
-        console.error("実績保存エラー:", error);
-
-        alert(
-            "クリアしましたが、実績の保存に失敗しました。通信状態を確認してください。"
-        );
-    }
-
-    deleteSave(currentStory);
-
-    changeTheme("happy");
-
-    showScreen(clearScreen);
-}
-
-$("#clear-menu-button").addEventListener(
-    "click",
-    returnToMenu
-);
-
-// =====================================
-// 中断・再開・やり直し
-// =====================================
-
-function pauseGame() {
-    if (!storyScreen.classList.contains("hidden")) {
-        pausedScreen = storyScreen;
-
-    } else if (!puzzleScreen.classList.contains("hidden")) {
-        pausedScreen = puzzleScreen;
-
-    } else {
-        return;
-    }
-
-    saveProgress();
-
-    showScreen(pauseScreen);
-}
-
-$("#pause-button").addEventListener("click", pauseGame);
-$("#puzzle-pause-button").addEventListener("click", pauseGame);
-
-$("#resume-button").addEventListener("click", () => {
-    if (pausedScreen) {
-        showScreen(pausedScreen);
-    }
-});
-
-$("#restart-button").addEventListener("click", () => {
-    if (
-        confirm("最初からやり直しますか？") &&
-        currentStory
-    ) {
-        startStory(currentStory);
-    }
-});
-
-function returnToMenu() {
-    saveProgress();
-
-    currentStory = null;
-
-    resetGameState();
-
-    document.body.classList.remove(
-        "theme-horror",
-        "theme-happy",
-        "theme-mystery",
-        "theme-normal"
-    );
-
-    document.body.style.backgroundImage = "";
-
-    closeQuestionLists();
-
-    displayStories();
-
-    showScreen(menuScreen);
-}
-
-$("#return-menu-button").addEventListener(
-    "click",
-    returnToMenu
-);
-
-// =====================================
-// 背景テーマ
-// =====================================
-
-function changeTheme(theme, backgroundImage = "") {
-    document.body.classList.remove(
-        "theme-horror",
-        "theme-happy",
-        "theme-mystery",
-        "theme-normal"
-    );
-
-    const allowed = [
-        "horror",
-        "happy",
-        "mystery",
-        "normal"
-    ];
-
-    document.body.classList.add(
-        "theme-" +
-        (allowed.includes(theme) ? theme : "normal")
-    );
-
-    document.body.style.backgroundImage =
-        backgroundImage
-            ? `url("${backgroundImage}")`
-            : "";
-}
-
-// =====================================
-// ページを閉じるときの保存
-// =====================================
-
-window.addEventListener("pagehide", () => {
-    saveProgress();
-});
-
-// =====================================
-// 初期化
-// =====================================
-
-stories = [...demoStories];
-
-updateAccountMenu();
-
-displayStories();
-
-showScreen(menuScreen);
-
-loadPublishedStories();
+</body>
+</html>
