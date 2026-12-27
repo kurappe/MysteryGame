@@ -660,3 +660,35 @@ body.theme-happy .question-list-item.locked {
         grid-column: auto;
     }
 }
+/* =====================================
+   メニュー画面の色味を修正
+===================================== */
+
+html,
+body {
+    background-color: #100e19 !important;
+}
+
+#menu-screen {
+    background:
+        radial-gradient(
+            circle at 50% 25%,
+            #40305c 0%,
+            transparent 55%
+        ),
+        linear-gradient(
+            145deg,
+            #171322,
+            #0b0911
+        ) !important;
+    color: #f5f0ff;
+}
+
+#menu-screen .subtitle,
+#menu-screen .works-title {
+    color: #c9a9ff;
+}
+
+#menu-screen .description {
+    color: #c9bedb;
+}
