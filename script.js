@@ -1,4 +1,3 @@
-
 import { auth, db } from "./firebase.js";
 
 import {
@@ -8,7 +7,14 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 import {
-    collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where
+    collection,
+    addDoc,
+    getDocs,
+    doc,
+    updateDoc,
+    deleteDoc,
+    query,
+    where
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 // =====================================
@@ -24,20 +30,26 @@ let contentIndex = 0;
 let pausedScreen = null;
 let hintCount = 0;
 let furthestStepIndex = 0;
+
 let puzzleAnswers = {};
 let solvedPuzzles = {};
 let hintSteps = {};
+
 let stories = [];
 let editingStoryId = null;
+
+let currentUser = null;
 
 const $ = selector => document.querySelector(selector);
 
 const storyList = $("#story-list");
+
 const menuScreen = $("#menu-screen");
 const storyScreen = $("#story-screen");
 const puzzleScreen = $("#puzzle-screen");
 const pauseScreen = $("#pause-screen");
 const clearScreen = $("#clear-screen");
+
 const adminLoginScreen = $("#admin-login-screen");
 const adminScreen = $("#admin-screen");
 const editorScreen = $("#editor-screen");
@@ -48,11 +60,6 @@ const demoStories = [];
 // 共通関数
 // =====================================
 function showScreen(screen) {
-    if (!screen) {
-        console.error("表示する画面が見つかりません。");
-        return;
-    }
-
     document.querySelectorAll(".screen").forEach(item => {
         item.classList.add("hidden");
     });
@@ -63,8 +70,13 @@ function showScreen(screen) {
 function makeElement(tag, className = "", text = "") {
     const el = document.createElement(tag);
 
-    if (className) el.className = className;
-    if (text !== undefined) el.textContent = text;
+    if (className) {
+        el.className = className;
+    }
+
+    if (text !== undefined) {
+        el.textContent = text;
+    }
 
     return el;
 }
@@ -79,7 +91,10 @@ function makeButton(text, className, callback) {
 }
 
 function isAdmin() {
-    return Boolean(currentAdmin && currentAdmin.uid === ADMIN_UID);
+    return Boolean(
+        currentAdmin &&
+        currentAdmin.uid === ADMIN_UID
+    );
 }
 
 function normalizeAnswer(value) {
@@ -100,11 +115,15 @@ function getPuzzleSteps() {
 
 function getAcceptedAnswers(puzzle) {
     if (Array.isArray(puzzle.answers)) {
-        return puzzle.answers.filter(v => String(v).trim() !== "");
+        return puzzle.answers.filter(
+            value => String(value).trim() !== ""
+        );
     }
 
     if (Array.isArray(puzzle.answer)) {
-        return puzzle.answer.filter(v => String(v).trim() !== "");
+        return puzzle.answer.filter(
+            value => String(value).trim() !== ""
+        );
     }
 
     return puzzle.answer ? [puzzle.answer] : [];
@@ -114,7 +133,8 @@ function replaceAnswerReferences(text) {
     return String(text ?? "").replace(
         /\{\{\s*答え(\d+)\s*\}\}/g,
         (match, number) => {
-            const puzzleItem = getPuzzleSteps()[Number(number) - 1];
+            const puzzleItem =
+                getPuzzleSteps()[Number(number) - 1];
 
             if (!puzzleItem) {
                 return "（参照する問題がありません）";
@@ -174,6 +194,7 @@ function saveProgress() {
             SAVE_KEY,
             JSON.stringify(saves)
         );
+
     } catch (error) {
         console.error("セーブエラー:", error);
     }
@@ -242,6 +263,28 @@ function deleteSave(story) {
         JSON.stringify(saves)
     );
 }
+// =====================================
+// 新規登録画面への移動
+// =====================================
+const registerOpenButton = $("#register-open");
+const registerScreen = $("#register-screen");
+const registerBackButton = $("#register-back");
+
+if (registerOpenButton && registerScreen) {
+    registerOpenButton.addEventListener("click", () => {
+        $("#register-username").value = "";
+        $("#register-password").value = "";
+        $("#register-password-confirm").value = "";
+        $("#register-message").textContent = "";
+        showScreen(registerScreen);
+    });
+}
+
+if (registerBackButton) {
+    registerBackButton.addEventListener("click", () => {
+        showScreen(menuScreen);
+    });
+}
 
 // =====================================
 // Firebase認証
@@ -250,13 +293,10 @@ $("#admin-login-open").addEventListener("click", () => {
     $("#admin-email").value = "";
     $("#admin-password").value = "";
     $("#admin-login-error").textContent = "";
-
     showScreen(adminLoginScreen);
 });
 
-$("#admin-login-back").addEventListener("click", () => {
-    showScreen(menuScreen);
-});
+$("#admin-login-back").addEventListener("click", () => showScreen(menuScreen));
 
 $("#admin-login-button").addEventListener("click", async () => {
     const email = $("#admin-email").value.trim();
@@ -267,8 +307,7 @@ $("#admin-login-button").addEventListener("click", async () => {
     error.textContent = "";
 
     if (!email || !password) {
-        error.textContent =
-            "メールアドレスとパスワードを入力してください。";
+        error.textContent = "メールアドレスとパスワードを入力してください。";
         return;
     }
 
@@ -276,34 +315,23 @@ $("#admin-login-button").addEventListener("click", async () => {
     button.textContent = "ログイン中...";
 
     try {
-        const result = await signInWithEmailAndPassword(
-            auth,
-            email,
-            password
-        );
+        const result = await signInWithEmailAndPassword(auth, email, password);
 
         if (result.user.uid !== ADMIN_UID) {
             await signOut(auth);
-
-            error.textContent =
-                "管理者として登録されていないアカウントです。";
-
+            error.textContent = "管理者として登録されていないアカウントです。";
             return;
         }
 
         currentAdmin = result.user;
-
         $("#admin-password").value = "";
 
         await loadAdminStories();
-
         showScreen(adminScreen);
 
     } catch (err) {
         console.error(err);
-
-        error.textContent =
-            "ログインに失敗しました。入力内容を確認してください。";
+        error.textContent = "ログインに失敗しました。入力内容を確認してください。";
 
     } finally {
         button.disabled = false;
@@ -312,9 +340,7 @@ $("#admin-login-button").addEventListener("click", async () => {
 });
 
 $("#admin-password").addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-        $("#admin-login-button").click();
-    }
+    if (event.key === "Enter") $("#admin-login-button").click();
 });
 
 onAuthStateChanged(auth, async user => {
@@ -338,9 +364,7 @@ $("#admin-logout-button").addEventListener("click", async () => {
 
     try {
         await signOut(auth);
-
         currentAdmin = null;
-
         showScreen(menuScreen);
 
     } catch (error) {
@@ -355,9 +379,7 @@ $("#admin-menu-button").addEventListener("click", () => {
 });
 
 $("#admin-create-button").addEventListener("click", () => {
-    if (isAdmin()) {
-        openEditor(null);
-    }
+    if (isAdmin()) openEditor(null);
 });
 
 // =====================================
@@ -371,10 +393,7 @@ function createAdminStoryList() {
     container = makeElement("div", "admin-story-list");
     container.id = "admin-story-list";
 
-    $("#admin-create-button").insertAdjacentElement(
-        "afterend",
-        container
-    );
+    $("#admin-create-button").insertAdjacentElement("afterend", container);
 
     return container;
 }
@@ -383,61 +402,35 @@ async function loadAdminStories() {
     if (!isAdmin()) return;
 
     const container = createAdminStoryList();
-
     container.innerHTML = "<p>作品を読み込み中...</p>";
 
     try {
-        const snapshot = await getDocs(
-            collection(db, "stories")
-        );
+        const snapshot = await getDocs(collection(db, "stories"));
 
         container.innerHTML = "";
 
         if (snapshot.empty) {
-            container.appendChild(
-                makeElement("p", "", "まだ作品がありません。")
-            );
-
+            container.appendChild(makeElement("p", "", "まだ作品がありません。"));
             return;
         }
 
         snapshot.forEach(item => {
             const data = item.data();
-
             const card = makeElement("div", "story-card");
 
-            card.appendChild(
-                makeElement("h3", "", data.title || "タイトルなし")
-            );
+            card.appendChild(makeElement("h3", "", data.title || "タイトルなし"));
+            card.appendChild(makeElement("p", "", data.description || "説明なし"));
+            card.appendChild(makeElement("p", "", "公開設定：" + (data.status || "下書き")));
 
             card.appendChild(
-                makeElement("p", "", data.description || "説明なし")
-            );
-
-            card.appendChild(
-                makeElement(
-                    "p",
-                    "",
-                    "公開設定：" + (data.status || "下書き")
+                makeButton("編集", "main-button", () =>
+                    openEditor({ id: item.id, ...data })
                 )
             );
 
             card.appendChild(
-                makeButton(
-                    "編集",
-                    "main-button",
-                    () => openEditor({
-                        id: item.id,
-                        ...data
-                    })
-                )
-            );
-
-            card.appendChild(
-                makeButton(
-                    "削除",
-                    "sub-button",
-                    () => removeStory(item.id, data.title)
+                makeButton("削除", "sub-button", () =>
+                    removeStory(item.id, data.title)
                 )
             );
 
@@ -446,7 +439,6 @@ async function loadAdminStories() {
 
     } catch (error) {
         console.error(error);
-
         container.textContent =
             "作品を読み込めませんでした。Firebaseのルールを確認してください。";
     }
@@ -455,12 +447,8 @@ async function loadAdminStories() {
 async function removeStory(id, title) {
     if (
         !isAdmin() ||
-        !confirm(
-            `「${title || "この作品"}」を削除しますか？\nこの操作は取り消せません。`
-        )
-    ) {
-        return;
-    }
+        !confirm(`「${title || "この作品"}」を削除しますか？\nこの操作は取り消せません。`)
+    ) return;
 
     try {
         await deleteDoc(doc(db, "stories", id));
@@ -488,44 +476,35 @@ function openEditor(story) {
     $("#editor-description").value = story?.description || "";
     $("#editor-status").value = story?.status || "下書き";
 
-    const navigationCheckbox = $("#editor-question-navigation");
-
-    if (navigationCheckbox) {
-        navigationCheckbox.checked =
-            story?.enableQuestionNavigation !== false;
-    }
+    $("#editor-question-navigation").checked =
+        story?.enableQuestionNavigation !== false;
 
     $("#editor-message").textContent = "";
     $("#editor-steps").innerHTML = "";
 
     if (Array.isArray(story?.steps)) {
-        story.steps.forEach(step => {
-            addEditorStep(step.type, step);
-        });
+        story.steps.forEach(step => addEditorStep(step.type, step));
     }
 
     const heading = editorScreen.querySelector("h2");
 
     if (heading) {
-        heading.textContent = story
-            ? "EDIT STORY"
-            : "STORY EDITOR";
+        heading.textContent = story ? "EDIT STORY" : "STORY EDITOR";
     }
 
     showScreen(editorScreen);
 }
 
-$("#add-scene-button").addEventListener("click", () => {
-    addEditorStep("scene");
-});
+$("#add-scene-button").addEventListener("click", () =>
+    addEditorStep("scene")
+);
 
-$("#add-puzzle-button").addEventListener("click", () => {
-    addEditorStep("puzzle");
-});
+$("#add-puzzle-button").addEventListener("click", () =>
+    addEditorStep("puzzle")
+);
 
 function addEditorStep(type, existingData = null) {
     const container = $("#editor-steps");
-
     const card = makeElement("div", "editor-step");
 
     card.dataset.type = type;
@@ -538,9 +517,8 @@ function addEditorStep(type, existingData = null) {
 
     card.appendChild(heading);
 
-    const label = text => {
+    const label = text =>
         card.appendChild(makeElement("label", "", text));
-    };
 
     const input = (className, placeholder, value = "") => {
         const el = makeElement("input");
@@ -590,15 +568,9 @@ function addEditorStep(type, existingData = null) {
         const scene = existingData?.scene || {};
 
         label("場面タイトル");
-
-        input(
-            "step-title",
-            "例：不思議な部屋",
-            scene.title
-        );
+        input("step-title", "例：不思議な部屋", scene.title);
 
         label("背景テーマ");
-
         select(
             "step-theme",
             [
@@ -611,7 +583,6 @@ function addEditorStep(type, existingData = null) {
         );
 
         label("文章形式");
-
         select(
             "step-mode",
             [
@@ -622,25 +593,14 @@ function addEditorStep(type, existingData = null) {
         );
 
         label("背景画像URL");
-
-        input(
-            "step-background",
-            "画像のURL（任意）",
-            scene.backgroundImage
-        );
+        input("step-background", "画像のURL（任意）", scene.backgroundImage);
 
         const contents = scene.contents || [];
 
         label("話し手（会話形式の場合・全行共通）");
-
-        input(
-            "step-speaker",
-            "例：主人公",
-            contents[0]?.speaker || ""
-        );
+        input("step-speaker", "例：主人公", contents[0]?.speaker || "");
 
         label("ストーリー本文（改行で次の文章）");
-
         textarea(
             "step-contents",
             "文章を入力してください。\n改行すると次の文章に分かれます。",
@@ -651,15 +611,9 @@ function addEditorStep(type, existingData = null) {
         const puzzle = existingData?.puzzle || {};
 
         label("問題タイトル");
-
-        input(
-            "step-title",
-            "例：最初の謎",
-            puzzle.title
-        );
+        input("step-title", "例：最初の謎", puzzle.title);
 
         label("問題文");
-
         textarea(
             "step-description",
             "問題文を入力してください",
@@ -683,20 +637,10 @@ function addEditorStep(type, existingData = null) {
         );
 
         label("ヒント");
-
-        textarea(
-            "step-hint",
-            "ヒントを入力してください",
-            puzzle.hint
-        );
+        textarea("step-hint", "ヒントを入力してください", puzzle.hint);
 
         label("問題画像URL");
-
-        input(
-            "step-image",
-            "画像のURL（任意）",
-            puzzle.image
-        );
+        input("step-image", "画像のURL（任意）", puzzle.image);
     }
 
     const controls = makeElement("div", "editor-controls");
@@ -722,41 +666,29 @@ function addEditorStep(type, existingData = null) {
     );
 
     controls.appendChild(
-        makeButton("この項目を削除", "sub-button", () => {
-            card.remove();
-        })
+        makeButton("この項目を削除", "sub-button", () => card.remove())
     );
 
     card.appendChild(controls);
-
     container.appendChild(card);
 }
-
+// =====================================
+// ストーリー・謎解きデータの収集
+// =====================================
 function collectEditorSteps() {
-    const cards = [
-        ...document.querySelectorAll("#editor-steps .editor-step")
-    ];
-
+    const cards = [...document.querySelectorAll("#editor-steps .editor-step")];
     const steps = [];
 
     for (const card of cards) {
-        const title =
-            card.querySelector(".step-title")?.value.trim() || "";
+        const title = card.querySelector(".step-title")?.value.trim() || "";
 
         if (card.dataset.type === "scene") {
-            const text =
-                card.querySelector(".step-contents").value.trim();
-
-            const mode =
-                card.querySelector(".step-mode").value;
-
-            const speaker =
-                card.querySelector(".step-speaker").value.trim();
+            const text = card.querySelector(".step-contents").value.trim();
+            const mode = card.querySelector(".step-mode").value;
+            const speaker = card.querySelector(".step-speaker").value.trim();
 
             if (!title || !text) {
-                throw new Error(
-                    "ストーリーのタイトルと本文を入力してください。"
-                );
+                throw new Error("ストーリーのタイトルと本文を入力してください。");
             }
 
             const contents = text
@@ -765,42 +697,31 @@ function collectEditorSteps() {
                 .filter(Boolean)
                 .map(line =>
                     mode === "dialogue"
-                        ? {
-                            speaker: speaker || "？？？",
-                            text: line
-                        }
+                        ? { speaker: speaker || "？？？", text: line }
                         : { text: line }
                 );
 
             steps.push({
                 type: "scene",
-
                 scene: {
                     title,
                     theme: card.querySelector(".step-theme").value,
-                    backgroundImage:
-                        card.querySelector(".step-background").value.trim(),
+                    backgroundImage: card.querySelector(".step-background").value.trim(),
                     mode,
                     contents
                 }
             });
 
         } else {
-            const description =
-                card.querySelector(".step-description").value.trim();
+            const description = card.querySelector(".step-description").value.trim();
 
-            const answers = card
-                .querySelector(".step-answers")
-                .value
+            const answers = card.querySelector(".step-answers").value
                 .split("\n")
                 .map(value => value.trim())
                 .filter(Boolean);
 
-            const hint =
-                card.querySelector(".step-hint").value.trim();
-
-            const image =
-                card.querySelector(".step-image").value.trim();
+            const hint = card.querySelector(".step-hint").value.trim();
+            const image = card.querySelector(".step-image").value.trim();
 
             if (!title || !description || !answers.length || !hint) {
                 throw new Error(
@@ -810,7 +731,6 @@ function collectEditorSteps() {
 
             steps.push({
                 type: "puzzle",
-
                 puzzle: {
                     title,
                     description,
@@ -823,18 +743,16 @@ function collectEditorSteps() {
     }
 
     if (!steps.length) {
-        throw new Error(
-            "ストーリーか謎解きを1つ以上追加してください。"
-        );
+        throw new Error("ストーリーか謎解きを1つ以上追加してください。");
     }
 
     return steps;
 }
 
-$("#editor-save-button").addEventListener(
-    "click",
-    saveEditorStory
-);
+// =====================================
+// 作品の保存
+// =====================================
+$("#editor-save-button").addEventListener("click", saveEditorStory);
 
 async function saveEditorStory() {
     if (!isAdmin()) return;
@@ -860,16 +778,11 @@ async function saveEditorStory() {
         return;
     }
 
-    const navigationCheckbox = $("#editor-question-navigation");
-
     const data = {
         title,
         description,
         status,
-
-        enableQuestionNavigation:
-            navigationCheckbox?.checked ?? true,
-
+        enableQuestionNavigation: $("#editor-question-navigation").checked,
         steps,
         updatedAt: Date.now()
     };
@@ -879,29 +792,20 @@ async function saveEditorStory() {
 
     try {
         if (editingStoryId) {
-            await updateDoc(
-                doc(db, "stories", editingStoryId),
-                data
-            );
+            await updateDoc(doc(db, "stories", editingStoryId), data);
         } else {
             data.createdAt = Date.now();
-
-            await addDoc(
-                collection(db, "stories"),
-                data
-            );
+            await addDoc(collection(db, "stories"), data);
         }
 
         await loadPublishedStories();
         await loadAdminStories();
 
         alert("作品を保存しました！");
-
         showScreen(adminScreen);
 
     } catch (error) {
         console.error(error);
-
         message.textContent =
             "保存できませんでした。Firebaseの設定を確認してください。";
 
@@ -941,11 +845,13 @@ async function loadPublishedStories() {
         console.error("公開作品読み込みエラー:", error);
 
         stories = [...demoStories];
-
         displayStories();
     }
 }
 
+// =====================================
+// 作品一覧の表示
+// =====================================
 function displayStories() {
     storyList.innerHTML = "";
 
@@ -953,8 +859,8 @@ function displayStories() {
         story => story.status === "公開中"
     );
 
+    // 続きからボタン
     const continueButton = $("#continue-button");
-
     const saves = getAllSaves();
 
     const resumable = published.find(
@@ -1004,6 +910,9 @@ function displayStories() {
     });
 }
 
+// =====================================
+// 作品の選択
+// =====================================
 function selectStory(story) {
     const data = loadProgress(story);
 
@@ -1018,16 +927,10 @@ function selectStory(story) {
 
     if (resume) {
         continueStory(story);
-
-    } else if (
-        confirm(
-            "最初から始めますか？\n以前の中断データは削除されます。"
-        )
-    ) {
+    } else {
         startStory(story);
     }
 }
-
 // =====================================
 // ゲーム開始・再開
 // =====================================
@@ -1036,7 +939,6 @@ function resetGameState() {
     contentIndex = 0;
     hintCount = 0;
     furthestStepIndex = 0;
-
     puzzleAnswers = {};
     solvedPuzzles = {};
     hintSteps = {};
@@ -1046,28 +948,22 @@ function startStory(story) {
     deleteSave(story);
 
     currentStory = story;
-
     resetGameState();
 
     changeTheme("normal");
-
     showCurrentStep();
 }
 
 function continueStory(story) {
     const data = loadProgress(story);
 
-    if (!data) {
-        return startStory(story);
-    }
+    if (!data) return startStory(story);
 
     currentStory = story;
-
     stepIndex = data.stepIndex;
     contentIndex = data.contentIndex;
     hintCount = data.hintCount;
     furthestStepIndex = data.furthestStepIndex;
-
     puzzleAnswers = data.puzzleAnswers;
     solvedPuzzles = data.solvedPuzzles;
     hintSteps = data.hintSteps;
@@ -1083,18 +979,13 @@ function showCurrentStep() {
         return;
     }
 
-    furthestStepIndex = Math.max(
-        furthestStepIndex,
-        stepIndex
-    );
+    furthestStepIndex = Math.max(furthestStepIndex, stepIndex);
 
     const step = currentStory.steps[stepIndex];
 
     if (step.type === "scene") {
         displayScene(step.scene);
-
         showScreen(storyScreen);
-
         pausedScreen = storyScreen;
 
     } else if (step.type === "puzzle") {
@@ -1102,7 +993,6 @@ function showCurrentStep() {
     }
 
     updateQuestionLists();
-
     saveProgress();
 }
 
@@ -1110,49 +1000,37 @@ function showCurrentStep() {
 // ストーリー表示
 // =====================================
 function displayScene(scene) {
-    changeTheme(
-        scene.theme,
-        scene.backgroundImage
-    );
-
+    changeTheme(scene.theme, scene.backgroundImage);
     displayStoryContent(scene);
 }
 
 function displayStoryContent(scene) {
-    const content =
-        scene.contents?.[contentIndex] || { text: "" };
+    const content = scene.contents?.[contentIndex] || { text: "" };
 
-    $("#scene-title").textContent =
-        scene.title || "ストーリー";
+    $("#scene-title").textContent = scene.title || "ストーリー";
 
     const total = currentStory.steps
         .filter(step => step.type === "scene")
         .reduce(
-            (sum, step) =>
-                sum + (step.scene.contents?.length || 0),
+            (sum, step) => sum + (step.scene.contents?.length || 0),
             0
         );
 
     let before = 0;
 
-    currentStory.steps
-        .slice(0, stepIndex)
-        .forEach(step => {
-            if (step.type === "scene") {
-                before += step.scene.contents?.length || 0;
-            }
-        });
+    currentStory.steps.slice(0, stepIndex).forEach(step => {
+        if (step.type === "scene") {
+            before += step.scene.contents?.length || 0;
+        }
+    });
 
     $("#story-progress").textContent =
         `${before + contentIndex + 1} / ${total}`;
 
     $("#story-speaker").textContent =
-        scene.mode === "dialogue"
-            ? (content.speaker || "")
-            : "";
+        scene.mode === "dialogue" ? (content.speaker || "") : "";
 
-    $("#story-text").textContent =
-        content.text || "";
+    $("#story-text").textContent = content.text || "";
 
     $("#story-next-button").textContent =
         contentIndex < (scene.contents?.length || 1) - 1
@@ -1171,9 +1049,7 @@ $("#story-next-button").addEventListener("click", () => {
 
     if (contentIndex < step.scene.contents.length) {
         displayStoryContent(step.scene);
-
         saveProgress();
-
         return;
     }
 
@@ -1187,14 +1063,12 @@ $("#story-next-button").addEventListener("click", () => {
 // 謎解き表示・複数解答
 // =====================================
 function showPuzzle(puzzle) {
-    $("#puzzle-title").textContent =
-        puzzle.title || "謎解き";
+    $("#puzzle-title").textContent = puzzle.title || "謎解き";
 
     $("#puzzle-description").textContent =
         replaceAnswerReferences(puzzle.description);
 
     const imageArea = $("#puzzle-image-area");
-
     imageArea.innerHTML = "";
 
     if (puzzle.image) {
@@ -1219,9 +1093,7 @@ function showPuzzle(puzzle) {
     $("#puzzle-submit-button").hidden = false;
 
     $("#puzzle-submit-button").textContent =
-        solvedPuzzles[stepIndex]
-            ? "回答を更新"
-            : "解答する";
+        solvedPuzzles[stepIndex] ? "回答を更新" : "解答する";
 
     $("#hint-content").textContent =
         hintSteps[stepIndex]
@@ -1230,19 +1102,19 @@ function showPuzzle(puzzle) {
 
     $("#hint-button").disabled = false;
 
-    $("#puzzle-next-button").hidden =
-        !solvedPuzzles[stepIndex];
-
+    $("#puzzle-next-button").hidden = !solvedPuzzles[stepIndex];
     $("#puzzle-next-button").textContent = "次へ";
 
     showScreen(puzzleScreen);
-
     pausedScreen = puzzleScreen;
 
     updateQuestionLists();
     updatePuzzleNavigation();
 }
 
+// =====================================
+// 解答判定
+// =====================================
 $("#puzzle-submit-button").addEventListener("click", () => {
     if (!currentStory) return;
 
@@ -1251,7 +1123,6 @@ $("#puzzle-submit-button").addEventListener("click", () => {
     if (!step || step.type !== "puzzle") return;
 
     const answer = $("#puzzle-answer").value.trim();
-
     const feedback = $("#puzzle-feedback");
 
     if (!answer) {
@@ -1263,20 +1134,16 @@ $("#puzzle-submit-button").addEventListener("click", () => {
 
     const normalized = normalizeAnswer(answer);
 
-    const accepted = getAcceptedAnswers(
-        step.puzzle
-    ).map(normalizeAnswer);
+    const accepted = getAcceptedAnswers(step.puzzle)
+        .map(normalizeAnswer);
 
     if (accepted.includes(normalized)) {
         solvedPuzzles[stepIndex] = true;
 
-        feedback.textContent =
-            "正解！謎が解けた！";
+        feedback.textContent = "正解！謎が解けた！";
 
         $("#puzzle-next-button").hidden = false;
-
-        $("#puzzle-submit-button").textContent =
-            "回答を更新";
+        $("#puzzle-submit-button").textContent = "回答を更新";
 
     } else {
         solvedPuzzles[stepIndex] = false;
@@ -1288,7 +1155,6 @@ $("#puzzle-submit-button").addEventListener("click", () => {
     }
 
     saveProgress();
-
     updateQuestionLists();
     updatePuzzleNavigation();
 });
@@ -1300,7 +1166,132 @@ $("#puzzle-answer").addEventListener("keydown", event => {
 });
 
 $("#puzzle-next-button").addEventListener("click", () => {
-    if (!currentStory || !solvedPuzzles[stepIndex]) {
+    if (!currentStory || !solvedPuzzles[stepIndex]) return;
+
+    stepIndex++;
+    contentIndex = 0;
+
+    showCurrentStep();
+});
+// =====================================
+// ゲーム開始・再開
+// =====================================
+function resetGameState() {
+    stepIndex = 0;
+    contentIndex = 0;
+    hintCount = 0;
+    furthestStepIndex = 0;
+    puzzleAnswers = {};
+    solvedPuzzles = {};
+    hintSteps = {};
+}
+
+function startStory(story) {
+    deleteSave(story);
+
+    currentStory = story;
+    resetGameState();
+
+    changeTheme("normal");
+    showCurrentStep();
+}
+
+function continueStory(story) {
+    const data = loadProgress(story);
+
+    if (!data) return startStory(story);
+
+    currentStory = story;
+    stepIndex = data.stepIndex;
+    contentIndex = data.contentIndex;
+    hintCount = data.hintCount;
+    furthestStepIndex = data.furthestStepIndex;
+    puzzleAnswers = data.puzzleAnswers;
+    solvedPuzzles = data.solvedPuzzles;
+    hintSteps = data.hintSteps;
+
+    showCurrentStep();
+}
+
+function showCurrentStep() {
+    if (!currentStory) return;
+
+    if (stepIndex >= currentStory.steps.length) {
+        showClearScreen();
+        return;
+    }
+
+    furthestStepIndex = Math.max(furthestStepIndex, stepIndex);
+
+    const step = currentStory.steps[stepIndex];
+
+    if (step.type === "scene") {
+        displayScene(step.scene);
+        showScreen(storyScreen);
+        pausedScreen = storyScreen;
+
+    } else if (step.type === "puzzle") {
+        showPuzzle(step.puzzle);
+    }
+
+    updateQuestionLists();
+    saveProgress();
+}
+
+// =====================================
+// ストーリー表示
+// =====================================
+function displayScene(scene) {
+    changeTheme(scene.theme, scene.backgroundImage);
+    displayStoryContent(scene);
+}
+
+function displayStoryContent(scene) {
+    const content = scene.contents?.[contentIndex] || { text: "" };
+
+    $("#scene-title").textContent = scene.title || "ストーリー";
+
+    const total = currentStory.steps
+        .filter(step => step.type === "scene")
+        .reduce(
+            (sum, step) => sum + (step.scene.contents?.length || 0),
+            0
+        );
+
+    let before = 0;
+
+    currentStory.steps.slice(0, stepIndex).forEach(step => {
+        if (step.type === "scene") {
+            before += step.scene.contents?.length || 0;
+        }
+    });
+
+    $("#story-progress").textContent =
+        `${before + contentIndex + 1} / ${total}`;
+
+    $("#story-speaker").textContent =
+        scene.mode === "dialogue" ? (content.speaker || "") : "";
+
+    $("#story-text").textContent = content.text || "";
+
+    $("#story-next-button").textContent =
+        contentIndex < (scene.contents?.length || 1) - 1
+            ? "次へ"
+            : "次の場面へ";
+}
+
+$("#story-next-button").addEventListener("click", () => {
+    if (!currentStory) return;
+
+    const step = currentStory.steps[stepIndex];
+
+    if (!step || step.type !== "scene") return;
+
+    contentIndex++;
+
+    if (contentIndex < step.scene.contents.length) {
+        displayStoryContent(step.scene);
+        saveProgress();
         return;
     }
 
@@ -1311,354 +1302,116 @@ $("#puzzle-next-button").addEventListener("click", () => {
 });
 
 // =====================================
-// 問題間移動
+// 謎解き表示・複数解答
 // =====================================
-function navigateToPuzzle(targetStepIndex) {
-    if (
-        !currentStory ||
-        !currentStory.enableQuestionNavigation
-    ) {
-        return;
+function showPuzzle(puzzle) {
+    $("#puzzle-title").textContent = puzzle.title || "謎解き";
+
+    $("#puzzle-description").textContent =
+        replaceAnswerReferences(puzzle.description);
+
+    const imageArea = $("#puzzle-image-area");
+    imageArea.innerHTML = "";
+
+    if (puzzle.image) {
+        const image = makeElement("img");
+
+        image.src = puzzle.image;
+        image.alt = "問題画像";
+
+        imageArea.appendChild(image);
     }
 
-    if (targetStepIndex > furthestStepIndex) return;
+    const input = $("#puzzle-answer");
 
-    const target = currentStory.steps[targetStepIndex];
+    input.value = puzzleAnswers[stepIndex] || "";
+    input.disabled = false;
 
-    if (!target || target.type !== "puzzle") return;
+    $("#puzzle-feedback").textContent =
+        solvedPuzzles[stepIndex]
+            ? "正解済みです。答えを変更して再判定できます。"
+            : "";
 
-    stepIndex = targetStepIndex;
-    contentIndex = 0;
+    $("#puzzle-submit-button").hidden = false;
 
-    showCurrentStep();
-}
+    $("#puzzle-submit-button").textContent =
+        solvedPuzzles[stepIndex] ? "回答を更新" : "解答する";
 
-function updatePuzzleNavigation() {
-    const previousButton = $("#previous-question-button");
-    const nextButton = $("#next-question-button");
+    $("#hint-content").textContent =
+        hintSteps[stepIndex]
+            ? "ヒント：" + replaceAnswerReferences(puzzle.hint)
+            : "";
 
-    // HTMLにボタンがない場合でもエラーで停止しない
-    if (!previousButton || !nextButton) {
-        return;
-    }
+    $("#hint-button").disabled = false;
 
-    const puzzles = getPuzzleSteps();
+    $("#puzzle-next-button").hidden = !solvedPuzzles[stepIndex];
+    $("#puzzle-next-button").textContent = "次へ";
 
-    const reached = puzzles.filter(
-        item => item.index <= furthestStepIndex
-    );
+    showScreen(puzzleScreen);
+    pausedScreen = puzzleScreen;
 
-    const currentPosition = reached.findIndex(
-        item => item.index === stepIndex
-    );
-
-    const previous =
-        currentPosition > 0
-            ? reached[currentPosition - 1]
-            : null;
-
-    const next =
-        currentPosition >= 0 &&
-        currentPosition < reached.length - 1
-            ? reached[currentPosition + 1]
-            : null;
-
-    previousButton.disabled = !previous;
-    nextButton.disabled = !next;
-
-    const enabled =
-        currentStory?.enableQuestionNavigation !== false;
-
-    previousButton.hidden = !enabled;
-    nextButton.hidden = !enabled;
-}
-
-// ボタンが存在する場合だけイベントを登録
-const previousQuestionButton =
-    $("#previous-question-button");
-
-const nextQuestionButton =
-    $("#next-question-button");
-
-if (previousQuestionButton) {
-    previousQuestionButton.addEventListener("click", () => {
-        const puzzles = getPuzzleSteps().filter(
-            item => item.index <= furthestStepIndex
-        );
-
-        const position = puzzles.findIndex(
-            item => item.index === stepIndex
-        );
-
-        if (position > 0) {
-            navigateToPuzzle(
-                puzzles[position - 1].index
-            );
-        }
-    });
-}
-
-if (nextQuestionButton) {
-    nextQuestionButton.addEventListener("click", () => {
-        const puzzles = getPuzzleSteps().filter(
-            item => item.index <= furthestStepIndex
-        );
-
-        const position = puzzles.findIndex(
-            item => item.index === stepIndex
-        );
-
-        if (
-            position >= 0 &&
-            position < puzzles.length - 1
-        ) {
-            navigateToPuzzle(
-                puzzles[position + 1].index
-            );
-        }
-    });
-}
-
-// =====================================
-// 問題一覧
-// =====================================
-function updateQuestionLists() {
-    if (!currentStory) return;
-
-    document.querySelectorAll(
-        ".question-list-toggle"
-    ).forEach(button => {
-        button.hidden =
-            currentStory.enableQuestionNavigation === false;
-    });
-
-    document.querySelectorAll(
-        ".question-list-items"
-    ).forEach(container => {
-        container.innerHTML = "";
-
-        getPuzzleSteps().forEach((item, index) => {
-            const reached =
-                item.index <= furthestStepIndex;
-
-            const solved =
-                Boolean(solvedPuzzles[item.index]);
-
-            const isCurrent =
-                item.index === stepIndex;
-
-            const button = makeButton(
-                `第${index + 1}問　${item.step.puzzle.title || "タイトルなし"}　` +
-                (
-                    isCurrent
-                        ? "（現在）"
-                        : solved
-                            ? "（回答済み）"
-                            : reached
-                                ? "（到達済み）"
-                                : "（未到達）"
-                ),
-
-                `question-list-item ${reached ? "" : "locked"} ${isCurrent ? "current" : ""}`,
-
-                () => {
-                    if (!reached) return;
-
-                    navigateToPuzzle(item.index);
-
-                    closeQuestionLists();
-                }
-            );
-
-            button.disabled = !reached;
-
-            container.appendChild(button);
-        });
-    });
-
+    updateQuestionLists();
     updatePuzzleNavigation();
 }
 
-function closeQuestionLists() {
-    document.querySelectorAll(
-        ".question-list-panel"
-    ).forEach(panel => {
-        panel.classList.add("hidden");
-    });
-}
-
-document.querySelectorAll(
-    ".question-list-toggle"
-).forEach(button => {
-    button.addEventListener("click", () => {
-        const panel = button.nextElementSibling;
-
-        if (!panel) return;
-
-        panel.classList.toggle("hidden");
-
-        if (!panel.classList.contains("hidden")) {
-            updateQuestionLists();
-        }
-    });
-});
-
-document.querySelectorAll(
-    ".question-list-close"
-).forEach(button => {
-    button.addEventListener("click", closeQuestionLists);
-});
-
 // =====================================
-// ヒント
+// 解答判定
 // =====================================
-$("#hint-button").addEventListener("click", () => {
+$("#puzzle-submit-button").addEventListener("click", () => {
     if (!currentStory) return;
 
     const step = currentStory.steps[stepIndex];
 
     if (!step || step.type !== "puzzle") return;
 
-    hintCount++;
+    const answer = $("#puzzle-answer").value.trim();
+    const feedback = $("#puzzle-feedback");
 
-    hintSteps[stepIndex] =
-        (Number(hintSteps[stepIndex]) || 0) + 1;
-
-    $("#hint-content").textContent =
-        "ヒント：" + replaceAnswerReferences(step.puzzle.hint);
-
-    saveProgress();
-});
-
-// =====================================
-// クリア画面
-// =====================================
-function showClearScreen() {
-    $("#clear-story-title").textContent =
-        currentStory.title;
-
-    $("#clear-hint-count").textContent =
-        `${hintCount} 回`;
-
-    deleteSave(currentStory);
-
-    changeTheme("happy");
-
-    showScreen(clearScreen);
-}
-
-$("#clear-menu-button").addEventListener(
-    "click",
-    returnToMenu
-);
-
-// =====================================
-// 中断・再開・やり直し
-// =====================================
-function pauseGame() {
-    if (!storyScreen.classList.contains("hidden")) {
-        pausedScreen = storyScreen;
-
-    } else if (!puzzleScreen.classList.contains("hidden")) {
-        pausedScreen = puzzleScreen;
-
-    } else {
+    if (!answer) {
+        feedback.textContent = "答えを入力してください。";
         return;
     }
 
+    puzzleAnswers[stepIndex] = answer;
+
+    const normalized = normalizeAnswer(answer);
+
+    const accepted = getAcceptedAnswers(step.puzzle)
+        .map(normalizeAnswer);
+
+    if (accepted.includes(normalized)) {
+        solvedPuzzles[stepIndex] = true;
+
+        feedback.textContent = "正解！謎が解けた！";
+
+        $("#puzzle-next-button").hidden = false;
+        $("#puzzle-submit-button").textContent = "回答を更新";
+
+    } else {
+        solvedPuzzles[stepIndex] = false;
+
+        feedback.textContent =
+            "残念。不正解です。もう一度考えてみよう！";
+
+        $("#puzzle-next-button").hidden = true;
+    }
+
     saveProgress();
+    updateQuestionLists();
+    updatePuzzleNavigation();
+});
 
-    showScreen(pauseScreen);
-}
-
-$("#pause-button").addEventListener("click", pauseGame);
-
-$("#puzzle-pause-button").addEventListener(
-    "click",
-    pauseGame
-);
-
-$("#resume-button").addEventListener("click", () => {
-    if (pausedScreen) {
-        showScreen(pausedScreen);
+$("#puzzle-answer").addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        $("#puzzle-submit-button").click();
     }
 });
 
-$("#restart-button").addEventListener("click", () => {
-    if (
-        confirm("最初からやり直しますか？") &&
-        currentStory
-    ) {
-        startStory(currentStory);
-    }
+$("#puzzle-next-button").addEventListener("click", () => {
+    if (!currentStory || !solvedPuzzles[stepIndex]) return;
+
+    stepIndex++;
+    contentIndex = 0;
+
+    showCurrentStep();
 });
-
-function returnToMenu() {
-    saveProgress();
-
-    currentStory = null;
-
-    resetGameState();
-
-    document.body.classList.remove(
-        "theme-horror",
-        "theme-happy",
-        "theme-mystery",
-        "theme-normal"
-    );
-
-    document.body.style.backgroundImage = "";
-
-    closeQuestionLists();
-
-    displayStories();
-
-    showScreen(menuScreen);
-}
-
-$("#return-menu-button").addEventListener(
-    "click",
-    returnToMenu
-);
-
-// =====================================
-// 背景テーマ
-// =====================================
-function changeTheme(theme, backgroundImage = "") {
-    document.body.classList.remove(
-        "theme-horror",
-        "theme-happy",
-        "theme-mystery",
-        "theme-normal"
-    );
-
-    const allowed = [
-        "horror",
-        "happy",
-        "mystery",
-        "normal"
-    ];
-
-    document.body.classList.add(
-        "theme-" +
-        (allowed.includes(theme) ? theme : "normal")
-    );
-
-    document.body.style.backgroundImage =
-        backgroundImage
-            ? `url("${backgroundImage}")`
-            : "";
-}
-
-window.addEventListener("pagehide", saveProgress);
-
-// =====================================
-// 初期化
-// =====================================
-stories = [...demoStories];
-
-displayStories();
-
-showScreen(menuScreen);
-
-loadPublishedStories();
