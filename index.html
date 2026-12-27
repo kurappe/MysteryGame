@@ -10,377 +10,449 @@
 
 <body class="theme-normal">
 
-    <main id="app">
+<main id="app">
 
-        <!-- =========================
-             メインメニュー
-        ========================== -->
-        <section id="menu-screen" class="screen">
-            <div class="game-container">
-                <h1>MysteryGame</h1>
+    <!-- メインメニュー -->
+    <section id="menu-screen" class="screen">
+        <div class="game-container">
+            <h1>MysteryGame</h1>
 
-                <button id="continue-button" class="main-button" hidden>
-                    続きから
+            <p id="account-status"></p>
+
+            <button id="continue-button" class="main-button" hidden>
+                続きから
+            </button>
+
+            <h2>作品一覧</h2>
+            <div id="story-list"></div>
+
+            <!-- ログイン前 -->
+            <div id="guest-menu-buttons" class="menu-buttons">
+                <button id="register-open" class="main-button">
+                    新規登録
                 </button>
 
-                <h2>作品一覧</h2>
-                <div id="story-list"></div>
-
-                <div class="menu-buttons">
-                    <button id="admin-login-open" class="sub-button">
-                        管理者ログイン
-                    </button>
-                </div>
-            </div>
-        </section>
-
-
-        <!-- =========================
-             ストーリー画面
-        ========================== -->
-        <section id="story-screen" class="screen hidden">
-            <div class="game-container">
-
-                <div class="screen-header">
-                    <p id="story-progress"></p>
-                    <button id="pause-button" class="sub-button">
-                        中断
-                    </button>
-                </div>
-
-                <h2 id="scene-title">ストーリー</h2>
-
-                <p id="story-speaker"></p>
-
-                <div id="story-text" class="story-text"></div>
-
-                <button id="story-next-button" class="main-button">
-                    次へ
-                </button>
-
-            </div>
-        </section>
-
-
-        <!-- =========================
-             謎解き画面
-        ========================== -->
-        <section id="puzzle-screen" class="screen hidden">
-            <div class="game-container">
-
-                <div class="screen-header">
-                    <button id="puzzle-pause-button" class="sub-button">
-                        中断
-                    </button>
-                </div>
-
-                <h2 id="puzzle-title">謎解き</h2>
-
-                <div id="puzzle-description"></div>
-
-                <div id="puzzle-image-area"></div>
-
-                <input
-                    type="text"
-                    id="puzzle-answer"
-                    placeholder="答えを入力してください"
-                    autocomplete="off"
-                >
-
-                <button id="puzzle-submit-button" class="main-button">
-                    解答する
-                </button>
-
-                <p id="puzzle-feedback"></p>
-
-                <button id="hint-button" class="sub-button">
-                    ヒントを見る
-                </button>
-
-                <p id="hint-content"></p>
-
-                <button id="puzzle-next-button" class="main-button" hidden>
-                    次へ
-                </button>
-
-
-                <!-- 問題間移動 -->
-                <div class="puzzle-navigation">
-
-                    <button
-                        id="previous-question-button"
-                        class="sub-button"
-                        type="button"
-                    >
-                        前の問題
-                    </button>
-
-                    <button
-                        id="next-question-button"
-                        class="sub-button"
-                        type="button"
-                    >
-                        次の問題
-                    </button>
-
-                </div>
-
-
-                <!-- 問題一覧 -->
-                <div class="question-list-area">
-
-                    <button
-                        class="sub-button question-list-toggle"
-                        type="button"
-                    >
-                        問題一覧
-                    </button>
-
-                    <div class="question-list-panel hidden">
-
-                        <div class="question-list-heading">
-                            <h3>問題一覧</h3>
-
-                            <button
-                                class="sub-button question-list-close"
-                                type="button"
-                            >
-                                閉じる
-                            </button>
-                        </div>
-
-                        <div class="question-list-items"></div>
-
-                        <p class="question-list-note">
-                            まだ到達していない問題は選択できません。
-                        </p>
-
-                    </div>
-
-                </div>
-
-            </div>
-        </section>
-
-
-        <!-- =========================
-             中断画面
-        ========================== -->
-        <section id="pause-screen" class="screen hidden">
-            <div class="game-container">
-
-                <h2>PAUSE</h2>
-
-                <button id="resume-button" class="main-button">
-                    再開
-                </button>
-
-                <button id="restart-button" class="sub-button">
-                    最初からやり直す
-                </button>
-
-                <button id="return-menu-button" class="sub-button">
-                    メニューに戻る
-                </button>
-
-            </div>
-        </section>
-
-
-        <!-- =========================
-             クリア画面
-        ========================== -->
-        <section id="clear-screen" class="screen hidden">
-            <div class="game-container">
-
-                <h2>GAME CLEAR!</h2>
-
-                <h3 id="clear-story-title"></h3>
-
-                <p>
-                    ヒント使用回数：
-                    <span id="clear-hint-count"></span>
-                </p>
-
-                <button id="clear-menu-button" class="main-button">
-                    メニューに戻る
-                </button>
-
-            </div>
-        </section>
-
-
-        <!-- =========================
-             管理者ログイン画面
-        ========================== -->
-        <section id="admin-login-screen" class="screen hidden">
-            <div class="game-container">
-
-                <h2>ADMIN LOGIN</h2>
-
-                <label for="admin-email">
-                    メールアドレス
-                </label>
-
-                <input
-                    type="email"
-                    id="admin-email"
-                    placeholder="メールアドレス"
-                    autocomplete="username"
-                >
-
-                <label for="admin-password">
-                    パスワード
-                </label>
-
-                <input
-                    type="password"
-                    id="admin-password"
-                    placeholder="パスワード"
-                    autocomplete="current-password"
-                >
-
-                <p id="admin-login-error"></p>
-
-                <button id="admin-login-button" class="main-button">
+                <button id="user-login-open" class="sub-button">
                     ログイン
                 </button>
 
-                <button id="admin-login-back" class="sub-button">
-                    戻る
+                <button id="admin-login-open" class="sub-button">
+                    管理者ログイン
                 </button>
-
             </div>
-        </section>
 
-
-        <!-- =========================
-             管理者メニュー
-        ========================== -->
-        <section id="admin-screen" class="screen hidden">
-            <div class="game-container">
-
-                <h2>ADMIN MENU</h2>
-
-                <button
-                    id="admin-create-button"
-                    class="main-button"
-                    type="button"
-                >
-                    新しい作品を作る
+            <!-- ログイン後 -->
+            <div id="user-menu-buttons" class="menu-buttons" hidden>
+                <button id="achievements-open" class="sub-button">
+                    実績
                 </button>
 
-                <h3>登録済み作品</h3>
-
-                <div id="admin-story-list" class="admin-story-list"></div>
-
-                <button id="admin-logout-button" class="sub-button">
+                <button id="user-logout-button" class="sub-button">
                     ログアウト
                 </button>
 
-                <button id="admin-menu-button" class="sub-button">
-                    メインメニューへ
+                <button id="admin-login-open-user" class="sub-button">
+                    管理者ログイン
+                </button>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- 新規登録画面 -->
+    <section id="register-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>NEW ACCOUNT</h2>
+            <p>新しいアカウントを作成します。</p>
+
+            <label for="register-username">
+                ユーザーネーム
+            </label>
+
+            <input
+                type="text"
+                id="register-username"
+                placeholder="好きな名前を入力"
+                maxlength="20"
+                autocomplete="username"
+            >
+
+            <label for="register-password">
+                パスワード
+            </label>
+
+            <input
+                type="password"
+                id="register-password"
+                placeholder="パスワードを入力"
+                autocomplete="new-password"
+            >
+
+            <label for="register-password-confirm">
+                パスワード（確認）
+            </label>
+
+            <input
+                type="password"
+                id="register-password-confirm"
+                placeholder="もう一度入力"
+                autocomplete="new-password"
+            >
+
+            <p id="register-message"></p>
+
+            <button id="register-button" class="main-button">
+                アカウントを作成
+            </button>
+
+            <button id="register-back" class="sub-button">
+                戻る
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- 一般ユーザーログイン画面 -->
+    <section id="user-login-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>USER LOGIN</h2>
+            <p>アカウントにログインします。</p>
+
+            <label for="user-login-username">
+                ユーザーネーム
+            </label>
+
+            <input
+                type="text"
+                id="user-login-username"
+                placeholder="ユーザーネーム"
+                autocomplete="username"
+            >
+
+            <label for="user-login-password">
+                パスワード
+            </label>
+
+            <input
+                type="password"
+                id="user-login-password"
+                placeholder="パスワード"
+                autocomplete="current-password"
+            >
+
+            <p id="user-login-message"></p>
+
+            <button id="user-login-button" class="main-button">
+                ログイン
+            </button>
+
+            <button id="user-login-back" class="sub-button">
+                戻る
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- 実績画面 -->
+    <section id="achievements-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>ACHIEVEMENTS</h2>
+
+            <p>クリアした作品がここに表示されます。</p>
+
+            <div id="achievements-list"></div>
+
+            <button id="achievements-back" class="sub-button">
+                メニューに戻る
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- ストーリー画面 -->
+    <section id="story-screen" class="screen hidden">
+        <div class="game-container">
+
+            <div class="screen-header">
+                <p id="story-progress"></p>
+                <button id="pause-button" class="sub-button">
+                    中断
+                </button>
+            </div>
+
+            <h2 id="scene-title">ストーリー</h2>
+            <p id="story-speaker"></p>
+            <div id="story-text" class="story-text"></div>
+
+            <button id="story-next-button" class="main-button">
+                次へ
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- 謎解き画面 -->
+    <section id="puzzle-screen" class="screen hidden">
+        <div class="game-container">
+
+            <div class="screen-header">
+                <button id="puzzle-pause-button" class="sub-button">
+                    中断
+                </button>
+            </div>
+
+            <h2 id="puzzle-title">謎解き</h2>
+            <div id="puzzle-description"></div>
+            <div id="puzzle-image-area"></div>
+
+            <input
+                type="text"
+                id="puzzle-answer"
+                placeholder="答えを入力してください"
+                autocomplete="off"
+            >
+
+            <button id="puzzle-submit-button" class="main-button">
+                解答する
+            </button>
+
+            <p id="puzzle-feedback"></p>
+
+            <button id="hint-button" class="sub-button">
+                ヒントを見る
+            </button>
+
+            <p id="hint-content"></p>
+
+            <button id="puzzle-next-button" class="main-button" hidden>
+                次へ
+            </button>
+
+            <div class="puzzle-navigation">
+                <button id="previous-question-button" class="sub-button" type="button">
+                    前の問題
                 </button>
 
+                <button id="next-question-button" class="sub-button" type="button">
+                    次の問題
+                </button>
             </div>
-        </section>
+
+            <div class="question-list-area">
+                <button class="sub-button question-list-toggle" type="button">
+                    問題一覧
+                </button>
+
+                <div class="question-list-panel hidden">
+                    <div class="question-list-heading">
+                        <h3>問題一覧</h3>
+
+                        <button class="sub-button question-list-close" type="button">
+                            閉じる
+                        </button>
+                    </div>
+
+                    <div class="question-list-items"></div>
+
+                    <p class="question-list-note">
+                        まだ到達していない問題は選択できません。
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </section>
 
 
-        <!-- =========================
-             作品編集画面
-        ========================== -->
-        <section id="editor-screen" class="screen hidden">
-            <div class="game-container">
+    <!-- 中断画面 -->
+    <section id="pause-screen" class="screen hidden">
+        <div class="game-container">
 
-                <h2>STORY EDITOR</h2>
+            <h2>PAUSE</h2>
 
-                <div class="editor-section">
+            <button id="resume-button" class="main-button">
+                再開
+            </button>
 
-                    <h3>基本情報</h3>
+            <button id="restart-button" class="sub-button">
+                最初からやり直す
+            </button>
 
-                    <label for="editor-title">
-                        作品タイトル
-                    </label>
+            <button id="return-menu-button" class="sub-button">
+                メニューに戻る
+            </button>
 
+        </div>
+    </section>
+
+
+    <!-- クリア画面 -->
+    <section id="clear-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>GAME CLEAR!</h2>
+
+            <h3 id="clear-story-title"></h3>
+
+            <p>
+                ヒント使用回数：
+                <span id="clear-hint-count"></span>
+            </p>
+
+            <button id="clear-menu-button" class="main-button">
+                メニューに戻る
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- 管理者ログイン画面 -->
+    <section id="admin-login-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>ADMIN LOGIN</h2>
+
+            <label for="admin-email">メールアドレス</label>
+
+            <input
+                type="email"
+                id="admin-email"
+                placeholder="メールアドレス"
+                autocomplete="username"
+            >
+
+            <label for="admin-password">パスワード</label>
+
+            <input
+                type="password"
+                id="admin-password"
+                placeholder="パスワード"
+                autocomplete="current-password"
+            >
+
+            <p id="admin-login-error"></p>
+
+            <button id="admin-login-button" class="main-button">
+                ログイン
+            </button>
+
+            <button id="admin-login-back" class="sub-button">
+                戻る
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- 管理者メニュー -->
+    <section id="admin-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>ADMIN MENU</h2>
+
+            <button id="admin-create-button" class="main-button" type="button">
+                新しい作品を作る
+            </button>
+
+            <h3>登録済み作品</h3>
+
+            <div id="admin-story-list" class="admin-story-list"></div>
+
+            <button id="admin-logout-button" class="sub-button">
+                ログアウト
+            </button>
+
+            <button id="admin-menu-button" class="sub-button">
+                メインメニューへ
+            </button>
+
+        </div>
+    </section>
+
+
+    <!-- 作品編集画面 -->
+    <section id="editor-screen" class="screen hidden">
+        <div class="game-container">
+
+            <h2>STORY EDITOR</h2>
+
+            <div class="editor-section">
+
+                <h3>基本情報</h3>
+
+                <label for="editor-title">作品タイトル</label>
+
+                <input
+                    type="text"
+                    id="editor-title"
+                    placeholder="作品タイトル"
+                >
+
+                <label for="editor-description">作品説明</label>
+
+                <textarea
+                    id="editor-description"
+                    placeholder="作品の説明を入力してください"
+                ></textarea>
+
+                <label for="editor-status">公開設定</label>
+
+                <select id="editor-status">
+                    <option value="下書き">下書き</option>
+                    <option value="公開中">公開中</option>
+                </select>
+
+                <label class="editor-checkbox-label">
                     <input
-                        type="text"
-                        id="editor-title"
-                        placeholder="作品タイトル"
+                        type="checkbox"
+                        id="editor-question-navigation"
+                        checked
                     >
-
-                    <label for="editor-description">
-                        作品説明
-                    </label>
-
-                    <textarea
-                        id="editor-description"
-                        placeholder="作品の説明を入力してください"
-                    ></textarea>
-
-                    <label for="editor-status">
-                        公開設定
-                    </label>
-
-                    <select id="editor-status">
-                        <option value="下書き">下書き</option>
-                        <option value="公開中">公開中</option>
-                    </select>
-
-                    <label class="editor-checkbox-label">
-                        <input
-                            type="checkbox"
-                            id="editor-question-navigation"
-                            checked
-                        >
-                        問題一覧・問題間移動を有効にする
-                    </label>
-
-                </div>
-
-
-                <!-- ステップ追加 -->
-                <div class="editor-section">
-
-                    <h3>ストーリー・謎解き</h3>
-
-                    <button
-                        id="add-scene-button"
-                        class="sub-button"
-                        type="button"
-                    >
-                        ＋ ストーリーを追加
-                    </button>
-
-                    <button
-                        id="add-puzzle-button"
-                        class="sub-button"
-                        type="button"
-                    >
-                        ＋ 謎解きを追加
-                    </button>
-
-                    <div id="editor-steps"></div>
-
-                </div>
-
-
-                <p id="editor-message"></p>
-
-                <button id="editor-save-button" class="main-button">
-                    作品を保存
-                </button>
-
-                <button id="editor-back-button" class="sub-button">
-                    管理者メニューに戻る
-                </button>
+                    問題一覧・問題間移動を有効にする
+                </label>
 
             </div>
-        </section>
 
-    </main>
+            <div class="editor-section">
 
+                <h3>ストーリー・謎解き</h3>
 
-    <script type="module" src="./script.js"></script>
+                <button id="add-scene-button" class="sub-button" type="button">
+                    ＋ ストーリーを追加
+                </button>
+
+                <button id="add-puzzle-button" class="sub-button" type="button">
+                    ＋ 謎解きを追加
+                </button>
+
+                <div id="editor-steps"></div>
+
+            </div>
+
+            <p id="editor-message"></p>
+
+            <button id="editor-save-button" class="main-button">
+                作品を保存
+            </button>
+
+            <button id="editor-back-button" class="sub-button">
+                管理者メニューに戻る
+            </button>
+
+        </div>
+    </section>
+
+</main>
+
+<script type="module" src="./script.js"></script>
 
 </body>
 </html>
