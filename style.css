@@ -10,6 +10,10 @@ body {
     color: #f5f0ff;
     font-family: "Yu Gothic", "Meiryo", sans-serif;
     background: #100e19;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
 }
 
 #app {
@@ -18,19 +22,22 @@ body {
 }
 
 .screen {
+    width: 100%;
     min-height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
     padding: 30px 20px;
-    background: transparent;
+    background-color: transparent;
 }
 
 .hidden {
     display: none !important;
 }
 
-/* メニュー画面 */
+/* =====================================
+   メニュー画面
+===================================== */
 
 #menu-screen {
     background:
@@ -41,6 +48,8 @@ body {
 .menu-container {
     width: 100%;
     max-width: 700px;
+    min-width: 0;
+    padding: 0 15px;
     text-align: center;
 }
 
@@ -51,12 +60,16 @@ body {
 }
 
 h1 {
+    width: 100%;
+    max-width: 100%;
     font-family: Georgia, serif;
-    font-size: clamp(55px, 12vw, 100px);
-    letter-spacing: 8px;
+    font-size: clamp(38px, 10vw, 80px);
+    letter-spacing: clamp(2px, 1.5vw, 8px);
     line-height: 1.05;
     margin: 25px 0;
     text-shadow: 0 0 35px #a77be9;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .description {
@@ -92,6 +105,7 @@ h1 {
     text-align: left;
     cursor: pointer;
     transition: 0.3s;
+    overflow-wrap: anywhere;
 }
 
 .story-card:hover {
@@ -116,16 +130,20 @@ h1 {
     color: #71677e;
 }
 
-/* ゲーム画面 */
+/* =====================================
+   ゲーム画面
+===================================== */
 
 .game-container {
     width: 100%;
     max-width: 750px;
+    min-width: 0;
     padding: 30px;
     background: rgba(33, 26, 46, 0.92);
     border: 1px solid #594574;
     border-radius: 15px;
     transition: background 0.5s, color 0.5s;
+    overflow-wrap: anywhere;
 }
 
 .game-container h2 {
@@ -166,6 +184,7 @@ h1 {
 
 #story-text {
     line-height: 2;
+    overflow-wrap: anywhere;
 }
 
 .main-button,
@@ -208,11 +227,19 @@ input:focus-visible {
     outline-offset: 3px;
 }
 
-/* 謎解き画面 */
+button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* =====================================
+   謎解き画面
+===================================== */
 
 #puzzle-description {
     line-height: 1.8;
     margin-bottom: 20px;
+    overflow-wrap: anywhere;
 }
 
 #puzzle-image-area img {
@@ -245,7 +272,9 @@ input:focus-visible {
     color: #d6c3f0;
 }
 
-/* ホラー */
+/* =====================================
+   ホラーテーマ
+===================================== */
 
 body.theme-horror {
     background: #160b10;
@@ -260,12 +289,20 @@ body.theme-horror .screen:not(#menu-screen) {
     );
 }
 
+body.theme-horror #menu-screen {
+    background:
+        radial-gradient(circle at 50% 25%, #4a1825, transparent 55%),
+        linear-gradient(145deg, #241018, #10070b);
+}
+
 body.theme-horror .game-container {
     background: rgba(45, 15, 25, 0.92);
     border-color: #793747;
 }
 
-/* ハッピー */
+/* =====================================
+   ハッピーテーマ
+===================================== */
 
 body.theme-happy {
     background: #fff2d9;
@@ -278,6 +315,12 @@ body.theme-happy .screen:not(#menu-screen) {
         rgba(255, 230, 190, 0.88),
         rgba(255, 245, 220, 0.95)
     );
+}
+
+body.theme-happy #menu-screen {
+    background:
+        radial-gradient(circle at 50% 25%, #ffe4a8, transparent 65%),
+        linear-gradient(145deg, #fff2d9, #f9dfc2);
 }
 
 body.theme-happy .game-container {
@@ -298,7 +341,9 @@ body.theme-happy #puzzle-answer {
     border-color: #d8b982;
 }
 
-/* ミステリー */
+/* =====================================
+   ミステリーテーマ
+===================================== */
 
 body.theme-mystery {
     background: #101329;
@@ -313,12 +358,20 @@ body.theme-mystery .screen:not(#menu-screen) {
     );
 }
 
+body.theme-mystery #menu-screen {
+    background:
+        radial-gradient(circle at 50% 25%, #303c75, transparent 55%),
+        linear-gradient(145deg, #171b3b, #090b1c);
+}
+
 body.theme-mystery .game-container {
     background: rgba(25, 30, 65, 0.92);
     border-color: #505a9c;
 }
 
-/* 通常 */
+/* =====================================
+   通常テーマ
+===================================== */
 
 body.theme-normal {
     background: #24201b;
@@ -329,21 +382,20 @@ body.theme-normal .screen:not(#menu-screen) {
     background: rgba(40, 32, 25, 0.92);
 }
 
+body.theme-normal #menu-screen {
+    background:
+        radial-gradient(circle at 50% 25%, #594632, transparent 55%),
+        linear-gradient(145deg, #30271f, #17120e);
+}
+
 body.theme-normal .game-container {
     background: rgba(55, 45, 35, 0.95);
     border-color: #80694d;
 }
 
-/* 背景画像 */
-
-body {
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-attachment: fixed;
-}
-
-/* スマートフォン対応 */
+/* =====================================
+   スマートフォン対応
+===================================== */
 
 @media (max-width: 600px) {
 
@@ -366,8 +418,11 @@ body {
     #story-content {
         min-height: 150px;
     }
-}
 
+    .menu-container {
+        padding: 0 10px;
+    }
+}
 
 /* =====================================
    問題一覧・問題間移動
@@ -421,6 +476,7 @@ body {
     text-align: left;
     cursor: pointer;
     transition: 0.2s;
+    overflow-wrap: anywhere;
 }
 
 .question-list-item:not(:disabled):hover {
@@ -458,11 +514,6 @@ body {
 
 .puzzle-navigation .sub-button {
     margin-top: 14px;
-}
-
-button:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
 }
 
 /* =====================================
@@ -532,6 +583,7 @@ button:disabled {
     border: 1px solid #594574;
     border-radius: 12px;
     background: rgba(15, 12, 23, 0.55);
+    overflow-wrap: anywhere;
 }
 
 .editor-step h3 {
@@ -568,7 +620,32 @@ button:disabled {
     border-top: 1px solid #594574;
 }
 
+/* =====================================
+   ハッピーテーマの問題一覧・編集画面
+===================================== */
+
+body.theme-happy .question-list-panel,
+body.theme-happy .editor-step {
+    color: #493a43;
+    background: rgba(255, 250, 235, 0.98);
+}
+
+body.theme-happy .question-list-item {
+    color: #493a43;
+    background: #fff8e9;
+}
+
+body.theme-happy .question-list-item.locked {
+    color: #8d8790;
+    background: #e8e3dc;
+}
+
+/* =====================================
+   小さい画面での調整
+===================================== */
+
 @media (max-width: 600px) {
+
     .question-list-panel {
         padding: 13px;
     }
@@ -584,21 +661,12 @@ button:disabled {
     .editor-controls .sub-button:last-child {
         grid-column: auto;
     }
-}
 
-/* ハッピーテーマで編集・問題一覧の文字を読みやすく */
-body.theme-happy .question-list-panel,
-body.theme-happy .editor-step {
-    color: #493a43;
-    background: rgba(255, 250, 235, 0.98);
-}
+    .game-container {
+        padding: 20px;
+    }
 
-body.theme-happy .question-list-item {
-    color: #493a43;
-    background: #fff8e9;
-}
-
-body.theme-happy .question-list-item.locked {
-    color: #8d8790;
-    background: #e8e3dc;
+    .story-header {
+        flex-wrap: wrap;
+    }
 }
